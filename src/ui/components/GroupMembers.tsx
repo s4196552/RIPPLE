@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { isAbort } from '@/lib/http';
-import { getProvider } from '@/providers/registry';
+import { useGroupMembers } from '@/hooks/useGroupMembers';
 import type { SubjectResult } from '@/providers/types';
 import { MAX_DERIVED_TICKERS, derivedTickerSubjects, topTickers } from '@/store/derived';
 import { useFeed } from '@/store/feed';
+import { ownedBy } from '@/store/merge';
 import { useWatchlist, type WatchedSubject } from '@/store/watchlist';
 import { makeStyles, useTheme } from '../ThemeProvider';
 import { radius, space, type } from '../theme';
@@ -28,24 +28,9 @@ export function GroupMembers({ group }: { group: WatchedSubject }) {
   const c = useTheme();
   const styles = useStyles();
   const router = useRouter();
-  const provider = getProvider(group.source);
 
-  const [members, setMembers] = useState<SubjectResult[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { members, failed } = useGroupMembers(group.source, group.handle);
   const [showAll, setShowAll] = useState(false);
-
-  useEffect(() => {
-    if (!provider.groupMembers) return;
-    const controller = new AbortController();
-    setFailed(false);
-    provider
-      .groupMembers(group.handle, controller.signal)
-      .then((list) => setMembers(list ?? []))
-      .catch((err) => {
-        if (!isAbort(err)) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [provider, group.handle]);
 
   // The same derivation the feed fetches with — across the whole watchlist,
   // so the cap shared between groups applies here too — read back from what
@@ -64,9 +49,7 @@ export function GroupMembers({ group }: { group: WatchedSubject }) {
     () =>
       tickers.length === 0 &&
       topTickers(
-        signals.filter(
-          (s) => s.source === 'congress' && s.actor.handle.toLowerCase() === group.handle.toLowerCase(),
-        ),
+        signals.filter((s) => ownedBy(s, 'congress', group.handle)),
         1,
       ).length > 0,
     [tickers, signals, group.handle],

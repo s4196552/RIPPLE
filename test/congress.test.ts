@@ -312,11 +312,13 @@ describe('normalizeTrade', () => {
 
   it('sorts on the disclosure date, since that is the news event', () => {
     assert.equal(normalizeTrade(onTime, actor).timestamp, Date.parse('2026-01-20'));
+    assert.equal(normalizeTrade(onTime, actor).trade?.disclosedAt, Date.parse('2026-01-20'));
   });
 
   it('falls back to the trade date when undisclosed', () => {
     const s = normalizeTrade({ ...onTime, disclosureDate: null }, actor);
     assert.equal(s.timestamp, Date.parse('2026-01-01'));
+    assert.equal(s.trade?.disclosedAt, null);
   });
 
   it('tags a purchase as up and a sale as down', () => {

@@ -74,6 +74,7 @@ export function FundView({ signals, onOpenFiling }: Props) {
   const styles = useStyles();
   const [tab, setTab] = useState<Tab>('holdings');
   const [filter, setFilter] = useState<MoveFilter>('all');
+  const [showIndex, setShowIndex] = useState(false);
 
   const reports = signals.filter((s) => s.holdings?.form === '13F-HR');
   const latest = reports[0];
@@ -149,8 +150,8 @@ export function FundView({ signals, onOpenFiling }: Props) {
           label={opened || closed ? `positions · ${opened} new, ${closed} out` : 'positions'}
         />
         <Stat
-          value={lag !== null ? `${lag} d` : '—'}
-          label={`to file (${FILING_LIMIT_DAYS} allowed)`}
+          value={lag !== null ? `${lag} days` : '—'}
+          label={`to file · the limit is ${FILING_LIMIT_DAYS}`}
           warn={lag !== null && lag > FILING_LIMIT_DAYS}
         />
       </View>
@@ -177,12 +178,27 @@ export function FundView({ signals, onOpenFiling }: Props) {
           <View style={[styles.splitRest, { flex: Math.max(0.001, 1 - conc.top5) }]} />
         </View>
         <Text style={styles.cardText}>
-          Top 5 = <Text style={styles.mono}>{Math.round(conc.top5 * 100)}%</Text> · Top 10 ={' '}
-          <Text style={styles.mono}>{(conc.top10 * 100).toFixed(1)}%</Text> of value. HHI{' '}
-          <Text style={styles.mono}>{conc.hhi.toLocaleString('en-US')}</Text> — index funds ≈ 40, most hedge funds
-          100–400.
+          The top 5 holdings are <Text style={styles.mono}>{Math.round(conc.top5 * 100)}%</Text> of the money,
+          and the top 10 are <Text style={styles.mono}>{(conc.top10 * 100).toFixed(1)}%</Text>.
         </Text>
       </View>
+      {/* The index behind the verdict, for whoever wants it, outside the card
+          above so it is not a button inside a grouped element. */}
+      <Pressable
+        onPress={() => setShowIndex((v) => !v)}
+        style={styles.measureToggle}
+        hitSlop={space.sm}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showIndex }}
+      >
+        <Text style={styles.measureToggleText}>{showIndex ? 'Hide how this is measured' : 'How this is measured'}</Text>
+      </Pressable>
+      {showIndex ? (
+        <Text style={styles.measureText}>
+          Concentration index (HHI) <Text style={styles.mono}>{conc.hhi.toLocaleString('en-US')}</Text>: the sum of
+          each holding's share squared. Index funds score about 40, most hedge funds 100 to 400.
+        </Text>
+      ) : null}
 
       <View style={styles.tabs}>
         <Segmented
@@ -478,6 +494,19 @@ function Stat({ value, label, warn = false }: { value: string; label: string; wa
 }
 
 const useStyles = makeStyles((c) => ({
+  measureToggle: {
+    alignSelf: 'flex-start',
+    marginTop: -space.sm,
+  },
+  measureToggleText: {
+    ...type.label,
+    color: c.text,
+    textDecorationLine: 'underline',
+  },
+  measureText: {
+    ...type.caption,
+    color: c.textMuted,
+  },
   empty: {
     paddingTop: space.xl,
   },

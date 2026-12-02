@@ -5,14 +5,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
-  FlatList,
   Platform,
   Pressable,
+  SectionList,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { curatedGroup } from '@/groups/curated';
 import { useDebounced } from '@/hooks/useDebounced';
 import { partyTag, withoutParty } from '@/lib/filing';
 import { isAbort } from '@/lib/http';
@@ -127,6 +128,8 @@ export default function SearchScreen() {
     );
   }, [results, searching, debouncedQuery]);
 
+  // Following one part of a curated group follows every part; the store sees
+  // to that, so it lands on the watchlist as one group.
   const onFollow = (result: SubjectResult) => {
     add(result);
     setFollowed(result);
@@ -152,9 +155,20 @@ export default function SearchScreen() {
         ? 'Well-known funds'
         : source === 'insider'
           ? 'Most-watched companies'
+          : source === 'officials'
+            ? 'The President and his cabinet'
           : source === 'stocks'
             ? 'Popular tickers'
             : 'Suggestions';
+
+  // Hand-picked groups that span sources sit in a section of their own, under
+  // the source's own choices.
+  const own = results.filter((r) => !curatedGroup(r.source, r.handle));
+  const curated = results.filter((r) => curatedGroup(r.source, r.handle));
+  const sections = [
+    { key: 'own', title: sectionTitle, data: own },
+    { key: 'curated', title: 'Other groups', data: curated },
+  ].filter((sec) => sec.data.length > 0);
 
   return (
     <View style={styles.screen}>
@@ -210,33 +224,34 @@ export default function SearchScreen() {
         </View>
       )}
 
-      <FlatList
-        data={results}
+      <SectionList
+        sections={sections}
         keyExtractor={(item) => `${item.source}:${item.handle}`}
         keyboardShouldPersistTaps="handled"
+        stickySectionHeadersEnabled={false}
         extraData={{ expanded, subjects }}
         contentContainerStyle={styles.listContent}
-        ListHeaderComponent={
-          results.length > 0 ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionText} accessibilityRole="header">
-                {sectionTitle}
+        renderSectionHeader={({ section }) => (
+          <View style={styles.section}>
+            <Text style={styles.sectionText} accessibilityRole="header">
+              {section.title}
+            </Text>
+            {term && section.key === 'own' ? (
+              <Text style={styles.sectionCount}>
+                {section.data.length} match{section.data.length === 1 ? '' : 'es'}
               </Text>
-              {term ? (
-                <Text style={styles.sectionCount}>
-                  {results.length} match{results.length === 1 ? '' : 'es'}
-                </Text>
-              ) : null}
-            </View>
-          ) : null
-        }
-        renderItem={({ item, index }) => {
+            ) : null}
+          </View>
+        )}
+        renderItem={({ item, index, section }) => {
           const following = isFollowing(item.handle);
           const group = groupGlyph(item.source, item.handle);
+          const curatedOf = curatedGroup(item.source, item.handle);
+          const spans = curatedOf ? curatedOf.sources.map((src) => describe(src).label) : [];
           const party = partyTag(item.subtitle);
           const sub = party ? withoutParty(item.subtitle) : item.subtitle;
           const first = index === 0;
-          const last = index === results.length - 1;
+          const last = index === section.data.length - 1;
           // A Congress group opens to its members, with a Follow for each and
           // one for them all.
           const canOpen = group !== null && !!provider.groupMembers;
@@ -259,45 +274,67 @@ export default function SearchScreen() {
                           <Text style={styles.partyText}>{party}</Text>
                         </View>
                       ) : null}
+                      {/* Two lines, not one: a group's subtitle is what it is,
+                          and cut off it left the choice to guesswork. */}
                       {sub ? (
-                        <Text style={styles.rowSubtitle} numberOfLines={1}>
+                        <Text style={styles.rowSubtitle} numberOfLines={2}>
                           {sub}
                         </Text>
                       ) : null}
                     </View>
                   ) : null}
+                  {curatedOf ? (
+                    <View
+                      style={styles.spanChips}
+                      accessible
+                      accessibilityLabel={`Follows all ${spans.length}: ${spans.join(', ')}`}
+                    >
+                      {spans.map((label) => (
+                        <View key={label} style={styles.spanChip}>
+                          <Text style={styles.spanChipText}>{label}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                  {/* The row says how it opens, in words, rather than with a
+                      bare chevron squeezed in beside Follow. */}
+                  {canOpen && (
+                    <Pressable
+                      onPress={() => toggleExpanded(item.handle)}
+                      style={styles.toggle}
+                      hitSlop={{ top: 10, bottom: 10 }}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: open }}
+                      accessibilityLabel={open ? `Hide ${item.displayName} members` : `Show ${item.displayName} members`}
+                    >
+                      <Text style={styles.toggleText}>{open ? 'Hide members' : 'Show members'}</Text>
+                      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={c.textMuted} />
+                    </Pressable>
+                  )}
                 </View>
 
-                {canOpen && (
-                  <Pressable
-                    onPress={() => toggleExpanded(item.handle)}
-                    style={styles.toggle}
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: open }}
-                    accessibilityLabel={open ? `Hide ${item.displayName} members` : `Show ${item.displayName} members`}
-                  >
-                    <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={c.textMuted} />
-                  </Pressable>
-                )}
-
+                {/* Round and wordless, so the name and its description get the
+                    width; the full action is in the spoken label. */}
                 {following ? (
                   <View
-                    style={styles.following}
+                    style={[styles.followRound, styles.followingRound]}
                     accessible
                     accessibilityLabel={`Following ${item.displayName}`}
                   >
-                    <Ionicons name="checkmark" size={16} color={c.accent} />
-                    <Text style={styles.followText}>Following</Text>
+                    <Ionicons name="checkmark" size={20} color={c.accent} />
                   </View>
                 ) : (
                   <Pressable
                     onPress={() => onFollow(item)}
-                    style={({ pressed }) => [styles.follow, pressed && styles.pressed]}
+                    style={({ pressed }) => [styles.followRound, styles.followOutline, pressed && styles.pressed]}
                     accessibilityRole="button"
-                    accessibilityLabel={`Follow ${item.displayName}${item.subtitle ? `, ${item.subtitle}` : ''}`}
+                    accessibilityLabel={
+                      curatedOf
+                        ? `Follow ${item.displayName} across ${spans.join(', ')}`
+                        : `Follow ${item.displayName}${item.subtitle ? `, ${item.subtitle}` : ''}`
+                    }
                   >
-                    <Ionicons name="add" size={16} color={c.accent} />
-                    <Text style={styles.followText}>Follow</Text>
+                    <Ionicons name="add" size={22} color={c.accent} />
                   </Pressable>
                 )}
               </View>
@@ -349,6 +386,8 @@ function placeholderFor(source: SourceId): string {
   switch (source) {
     case 'congress':
       return 'Search members, states or districts';
+    case 'officials':
+      return 'Name, e.g. Bessent';
     case 'insider':
       return 'Company or ticker';
     case 'policy':
@@ -364,6 +403,8 @@ function hintFor(source: SourceId): string {
   switch (source) {
     case 'congress':
       return 'Open a group to follow its members one by one, or all at once. Search matches names and districts (“CA-11”); only members who have filed a trade disclosure appear.';
+    case 'officials':
+      return 'Search anyone who files with the Office of Government Ethics: the President, the Vice President and Senate-confirmed appointees. A 278-T lists their trades; open its PDF to read them.';
     case 'insider':
       return 'Or search any company to follow its executives’ and directors’ Form 4 filings — try “Costco”, or ORCL.';
     case 'policy':
@@ -504,11 +545,16 @@ const useStyles = makeStyles((c) => ({
     paddingRight: space.md,
   },
   toggle: {
-    width: 44,
-    height: 44,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: -space.sm,
+    alignSelf: 'flex-start',
+    gap: 3,
+    marginTop: 4,
+  },
+  toggleText: {
+    ...type.label,
+    color: c.text,
+    textDecorationLine: 'underline',
   },
   rowFirst: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -560,31 +606,35 @@ const useStyles = makeStyles((c) => ({
     color: c.textSubtle,
     flexShrink: 1,
   },
-  // Outlined in the accent; the word stays ink (small text never sits in an
-  // accent colour — see `@/ui/theme`).
-  follow: {
+  spanChips: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 4,
-    minHeight: 44,
-    paddingHorizontal: 14,
+    marginTop: 4,
+  },
+  spanChip: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: c.surfaceAlt,
+  },
+  spanChipText: {
+    ...type.micro,
+    color: c.textMuted,
+  },
+  followRound: {
+    width: 44,
+    height: 44,
     borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  followOutline: {
     borderWidth: 1.5,
     borderColor: c.accent,
   },
-  following: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 22,
+  followingRound: {
     backgroundColor: tint(c.accent, 0.16),
-  },
-  followText: {
-    ...type.label,
-    fontSize: 14,
-    color: c.text,
   },
   pressed: {
     backgroundColor: c.surfaceAlt,

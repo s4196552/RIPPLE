@@ -43,6 +43,7 @@ export function FilterChips({ hidden, onChange, counts }: Props) {
       style={({ pressed }) => [styles.chip, selected && styles.chipOn, pressed && styles.chipPressed]}
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
+      aria-checked={selected}
       // The count is not drawn, so it is said here.
       accessibilityLabel={`${label}, ${count} signal${count === 1 ? '' : 's'}`}
     >
@@ -77,7 +78,7 @@ export function FilterChips({ hidden, onChange, counts }: Props) {
           counts[s.id] ?? 0,
           // Tapping the one source on show goes back to everything, so a chip
           // is never a dead end.
-          () => onChange(selected && hidden.length === only.length ? [] : only),
+          () => onChange(selected && only.every((id) => hidden.includes(id)) ? [] : only),
           s.id,
         );
       })}

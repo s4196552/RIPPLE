@@ -26,6 +26,8 @@ export function Segmented<T extends string>({ label, value, onChange, options, f
             accessibilityRole="radio"
             accessibilityLabel={`${label}: ${option.spoken ?? option.label}`}
             accessibilityState={{ checked: selected }}
+            // react-native-web drops accessibilityState; this is what reaches the DOM.
+            aria-checked={selected}
             onPress={() => {
               if (!selected) {
                 tapFeedback();

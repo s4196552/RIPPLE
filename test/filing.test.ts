@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assetName, disclosureLag, isLate, isoDate, partyTag, withoutParty } from '../src/lib/filing.ts';
+import {
+  accountLabel,
+  assetName,
+  dayDate,
+  disclosureLag,
+  disclosureAt,
+  isLate,
+  isoDate,
+  partyTag,
+  withoutParty,
+} from '../src/lib/filing.ts';
 import type { Signal } from '../src/providers/types.ts';
 
 const DAY = 86_400_000;
@@ -22,12 +32,30 @@ function trade(lagDays: number | null, extra: Partial<Signal> = {}): Signal {
       kindLabel: 'PURCHASE',
       assetName: 'BE',
       tradedAt: lagDays === null ? null : FILED - lagDays * DAY,
+      disclosedAt: FILED,
     },
     ...extra,
   };
 }
 
 describe('disclosureLag', () => {
+  it('does not infer a filing date from the transaction timestamp', () => {
+    const s = trade(0);
+    s.trade!.disclosedAt = null;
+    assert.equal(disclosureAt(s), null);
+    assert.equal(disclosureLag(s), null);
+    delete s.trade!.disclosedAt;
+    assert.equal(disclosureAt(s), null, 'ambiguous old cached trades stay unknown');
+    s.text += ' Disclosed 0 days later.';
+    assert.equal(disclosureAt(s), FILED, 'old cache with an explicit disclosure remains readable');
+  });
+  it('reads an old cached late filing, whose sentence goes on past "later"', () => {
+    const s = trade(60);
+    delete s.trade!.disclosedAt;
+    s.text += ' Disclosed 60 days later — past the 45-day STOCK Act deadline.';
+    assert.equal(disclosureAt(s), FILED);
+    assert.equal(disclosureLag(s), 60);
+  });
   it('counts days from trade to disclosure', () => {
     assert.equal(disclosureLag(trade(28)), 28);
   });
@@ -79,5 +107,25 @@ describe('assetName', () => {
 describe('isoDate', () => {
   it('prints the date as filings do', () => {
     assert.equal(isoDate(FILED), '2026-08-21');
+  });
+});
+
+describe('dayDate', () => {
+  it('reads the calendar day in UTC, so no time zone can move it', () => {
+    assert.equal(dayDate(Date.UTC(2026, 8, 22)), '22 Sep 2026');
+    assert.equal(dayDate(Date.UTC(2026, 0, 1, 23, 59)), '1 Jan 2026', 'and never splits across lines');
+  });
+});
+
+describe('accountLabel', () => {
+  it('names an account that is not the member’s own', () => {
+    const spouse = trade(5, { text: 'Nancy Pelosi bought BE · Bloom Energy ($1,001 - $15,000) on 2026-07-24 in a spouse’s account.' });
+    assert.equal(accountLabel(spouse), 'Spouse’s account');
+    const child = trade(5, { text: 'X sold Y on 2026-07-24 in a dependent child’s account. Disclosed 3 days later.' });
+    assert.equal(accountLabel(child), 'Dependent child’s account');
+  });
+
+  it('says nothing for the member’s own account', () => {
+    assert.equal(accountLabel(trade(5)), null);
   });
 });

@@ -2,14 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { CURATED_GROUPS, curatedGroup, type CuratedGroup } from '@/groups/curated';
 import { partyTag, withoutParty } from '@/lib/filing';
 import { OVERLAP_WINDOW_DAYS, fundOverlaps, tradersPhrase } from '@/lib/overlap';
-import type { FundMove } from '@/providers/types';
+import type { FundMove, SourceId } from '@/providers/types';
 import { describe } from '@/providers/registry';
 import { derivedTickerSubjects, isPartyHandle } from '@/store/derived';
 import { useFeed } from '@/store/feed';
 import { groupBySource, subjectKey, useWatchlist, type WatchedSubject } from '@/store/watchlist';
 import { Avatar } from '@/ui/components/Avatar';
+import { CuratedGroupPanel } from '@/ui/components/CuratedGroupPanel';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { GroupMembers } from '@/ui/components/GroupMembers';
 import { WatchActionsSheet } from '@/ui/components/WatchActionsSheet';
@@ -17,6 +19,7 @@ import { subjectAvatar } from '@/ui/subjectAvatar';
 import { makeStyles, useTheme } from '@/ui/ThemeProvider';
 import { font, radius, space, tapSlop, tint, type } from '@/ui/theme';
 import { useTabBarSpace } from '@/ui/components/FloatingTabBar';
+import { useHideTabBarOnScroll } from '@/ui/tabBarVisibility';
 
 /** Height of a ticker chip, for padding its tap area out to 44. */
 const TICKER_CHIP = 22;
@@ -27,6 +30,8 @@ export default function WatchlistScreen() {
   const styles = useStyles();
   // Room for the last row to scroll clear of the floating tab bar.
   const tabSpace = useTabBarSpace();
+  // The bar slides away while this list is read.
+  const barScroll = useHideTabBarOnScroll();
   const router = useRouter();
   const subjects = useWatchlist((s) => s.subjects);
   const remove = useWatchlist((s) => s.remove);
@@ -43,14 +48,38 @@ export default function WatchlistScreen() {
       return next;
     });
 
+  // Curated groups span sources, so they leave the per-source cards and are
+  // drawn once each, under "Other groups".
+  //
+  // A short watchlist is one card with each row's source named in it: five
+  // headers that each said "1 follow" were as much heading as content. Past
+  // `GROUP_BY_SOURCE_FROM` follows, grouping earns its place.
+  const own = useMemo(() => subjects.filter((s) => !curatedGroup(s.source, s.handle)), [subjects]);
+  const flat = own.length < GROUP_BY_SOURCE_FROM;
   const sections = useMemo(() => {
-    const groups = groupBySource(subjects);
+    if (flat) {
+      return own.length > 0
+        ? [{ source: null, title: null, data: [...own].sort((a, b) => b.addedAt - a.addedAt) }]
+        : [];
+    }
+    const groups = groupBySource(own);
     return [...groups.entries()].map(([source, items]) => ({
-      source,
-      title: describe(source).label,
+      source: source as SourceId | null,
+      title: describe(source).label as string | null,
       data: items.sort((a, b) => b.addedAt - a.addedAt),
     }));
-  }, [subjects]);
+  }, [own, flat]);
+
+  const curated = useMemo(
+    () =>
+      CURATED_GROUPS.flatMap((group) => {
+        const parts = group.sources
+          .map((src) => subjects.find((s) => s.source === src && curatedGroup(s.source, s.handle) === group))
+          .filter((s): s is WatchedSubject => !!s);
+        return parts.length > 0 ? [{ group, parts, subject: groupSubject(group, parts) }] : [];
+      }),
+    [subjects],
+  );
 
   // The design's "cross-source overlap": the tickers a followed party trades
   // most, which the feed is already fetching into Insiders and Stocks. The same
@@ -72,7 +101,7 @@ export default function WatchlistScreen() {
         <EmptyState
           icon="list-outline"
           title="Nothing on your watchlist"
-          body="Members of Congress, companies and policy topics you follow will be listed here, grouped by source."
+          body="People, companies, funds and topics you follow will be listed here."
           action={{ label: 'Follow something', icon: 'add', onPress: () => router.push('/add') }}
         />
       </View>
@@ -82,6 +111,7 @@ export default function WatchlistScreen() {
   return (
     <View style={styles.screen}>
       <SectionList
+        {...barScroll}
         sections={sections}
         keyExtractor={(item) => `${item.source}:${item.handle}`}
         stickySectionHeadersEnabled={false}
@@ -182,7 +212,40 @@ export default function WatchlistScreen() {
             </View>
           ) : null
         }
-        renderSectionHeader={({ section }) => (
+        ListFooterComponent={
+          curated.length > 0 ? (
+            <View>
+              <View
+                style={styles.sectionHeader}
+                accessible
+                accessibilityRole="header"
+                accessibilityLabel={`Other groups, ${curated.length} followed`}
+              >
+                <Text style={styles.sectionTitle}>Other groups</Text>
+                <Text style={styles.sectionCount}>
+                  {curated.length} follow{curated.length === 1 ? '' : 's'}
+                </Text>
+              </View>
+              {curated.map(({ group, parts, subject }, index) => (
+                <CuratedRow
+                  key={group.id}
+                  group={group}
+                  parts={parts}
+                  subject={subject}
+                  first={index === 0}
+                  last={index === curated.length - 1}
+                  open={expanded.has(`group:${group.id}`)}
+                  onToggle={() => toggleExpanded(`group:${group.id}`)}
+                  onAct={() => setActing(subject)}
+                  // The store reaches every part of the group from any one.
+                  onUnmute={() => setMute(parts[0]!.source, parts[0]!.handle, false)}
+                />
+              ))}
+            </View>
+          ) : null
+        }
+        renderSectionHeader={({ section }) =>
+          section.title === null ? null : (
           // The section's name in words: sources are told apart by name, and
           // the header announces the pair so a screen reader hears what the
           // count is of.
@@ -197,13 +260,16 @@ export default function WatchlistScreen() {
               {section.data.length} follow{section.data.length === 1 ? '' : 's'}
             </Text>
           </View>
-        )}
+          )
+        }
         renderItem={({ item, index, section }) => {
           const key = subjectKey(item.source, item.handle);
           const isGroup = isPartyHandle(item.source, item.handle);
           const open = isGroup && expanded.has(key);
           const party = partyTag(item.subtitle);
-          const sub = party ? withoutParty(item.subtitle) : item.subtitle;
+          const plainSub = party ? withoutParty(item.subtitle) : item.subtitle;
+          // With no source headers, each row says its own source.
+          const sub = flat ? [describe(item.source).label, plainSub].filter(Boolean).join(' · ') : plainSub;
           const first = index === 0;
           const last = index === section.data.length - 1;
           const until =
@@ -285,6 +351,7 @@ export default function WatchlistScreen() {
                     style={styles.action}
                     accessibilityRole="switch"
                     accessibilityState={{ checked: true }}
+                    aria-checked
                     accessibilityLabel={`Unmute ${item.displayName}`}
                   >
                     <Ionicons name="notifications-off" size={20} color={c.accent} />
@@ -331,6 +398,130 @@ export default function WatchlistScreen() {
     </View>
   );
 }
+
+/**
+ * The group as one subject, for the mute-and-unfollow sheet: its name, the
+ * sources it spans, and muted only when every part is.
+ */
+function groupSubject(group: CuratedGroup, parts: readonly WatchedSubject[]): WatchedSubject {
+  const first = parts[0]!;
+  const muted = parts.every((p) => p.muted);
+  return {
+    ...first,
+    displayName: group.label,
+    subtitle: parts.map((p) => describe(p.source).label).join(' · '),
+    muted,
+    mutedUntil: muted ? first.mutedUntil : null,
+  };
+}
+
+/**
+ * One curated group's row: the group's name and the sources it spans, opening
+ * to its members part by part. Its parts are muted and unfollowed together.
+ */
+function CuratedRow({
+  group,
+  parts,
+  subject,
+  first,
+  last,
+  open,
+  onToggle,
+  onAct,
+  onUnmute,
+}: {
+  group: CuratedGroup;
+  parts: readonly WatchedSubject[];
+  /** The group as one subject, from `groupSubject`: whether it is muted, and the sources it spans. */
+  subject: WatchedSubject;
+  first: boolean;
+  last: boolean;
+  open: boolean;
+  onToggle: () => void;
+  onAct: () => void;
+  onUnmute: () => void;
+}) {
+  const c = useTheme();
+  const styles = useStyles();
+  const head = parts[0]!;
+  const { muted } = subject;
+  const spans = subject.subtitle;
+
+  return (
+    <View style={[styles.card, first && styles.cardFirst, last && styles.cardLast]}>
+      <View style={[styles.row, !first && styles.rule]}>
+        <Pressable
+          onPress={onToggle}
+          style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={`${group.label}: ${group.blurb}. Across ${spans}${muted ? ', muted' : ''}.`}
+          accessibilityHint={open ? 'Hides who is in it' : 'Shows who is in it'}
+        >
+          <View style={muted && styles.dim}>
+            <Avatar {...subjectAvatar(head.source, head.handle, null)} name={group.label} size={36} />
+          </View>
+          <View style={styles.rowBody}>
+            <Text style={[styles.rowName, muted && styles.mutedName]} numberOfLines={1}>
+              {group.label}
+            </Text>
+            {muted ? (
+              <View style={styles.nameLine}>
+                <View style={styles.mutedTag}>
+                  <Text style={styles.mutedTagText}>MUTED</Text>
+                </View>
+                <Text style={styles.rowSubtitle} numberOfLines={1}>
+                  {spans}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.rowSubtitle} numberOfLines={1}>
+                {spans}
+              </Text>
+            )}
+          </View>
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={c.textMuted} />
+        </Pressable>
+
+        {muted ? (
+          <Pressable
+            onPress={onUnmute}
+            style={styles.action}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: true }}
+            aria-checked
+            accessibilityLabel={`Unmute ${group.label}`}
+          >
+            <Ionicons name="notifications-off" size={20} color={c.accent} />
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={onAct}
+            style={styles.action}
+            accessibilityRole="button"
+            accessibilityLabel={`Mute ${group.label}`}
+            accessibilityHint="Choose how long"
+          >
+            <Ionicons name="notifications-outline" size={20} color={c.textMuted} />
+          </Pressable>
+        )}
+
+        <Pressable
+          onPress={onAct}
+          style={styles.action}
+          accessibilityRole="button"
+          accessibilityLabel={`Unfollow ${group.label}`}
+        >
+          <Ionicons name="remove-circle-outline" size={20} color={c.textMuted} />
+        </Pressable>
+      </View>
+      {open && <CuratedGroupPanel parts={parts} />}
+    </View>
+  );
+}
+
+/** Follows it takes before the watchlist is grouped by source. */
+const GROUP_BY_SOURCE_FROM = 8;
 
 const FUND_KIND_WORD: Record<FundMove['kind'], string> = {
   new: 'opened',

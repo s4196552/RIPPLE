@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { cleanAvatarUri } from './profileValues.ts';
+import { cleanAvatarUri, cleanBackupAt } from './profileValues.ts';
 
 /**
  * The profile photo, persisted on the device.
@@ -17,6 +17,9 @@ import { cleanAvatarUri } from './profileValues.ts';
 interface ProfileState {
   avatarUri: string | null;
   setAvatarUri: (uri: string | null) => void;
+  /** When the watchlist backup was last shared, for the Profile tab. */
+  lastBackupAt: number | null;
+  setLastBackupAt: (at: number) => void;
 }
 
 export const useProfile = create<ProfileState>()(
@@ -24,13 +27,19 @@ export const useProfile = create<ProfileState>()(
     (set) => ({
       avatarUri: null,
       setAvatarUri: (avatarUri) => set({ avatarUri }),
+      lastBackupAt: null,
+      setLastBackupAt: (lastBackupAt) => set({ lastBackupAt }),
     }),
     {
       name: 'ripple.profile.v1',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (s) => ({ avatarUri: s.avatarUri }),
+      partialize: (s) => ({ avatarUri: s.avatarUri, lastBackupAt: s.lastBackupAt }),
       // Only a URI the app could have written survives a read-back.
-      merge: (persisted, current) => ({ ...current, avatarUri: cleanAvatarUri(persisted) }),
+      merge: (persisted, current) => ({
+        ...current,
+        avatarUri: cleanAvatarUri(persisted),
+        lastBackupAt: cleanBackupAt(persisted),
+      }),
     },
   ),
 );

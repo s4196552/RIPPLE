@@ -102,6 +102,7 @@ export function WatchActionsSheet({ subject, onClose, onSaveMute, onUnfollow }: 
                   style={({ pressed }) => [styles.option, i > 0 && styles.rule, pressed && styles.pressed]}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: on }}
+                  aria-checked={on}
                   accessibilityLabel={o.detail ? `${o.label}. ${o.detail}` : o.label}
                 >
                   <View style={styles.optionBody}>

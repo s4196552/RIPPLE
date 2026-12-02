@@ -3,8 +3,10 @@ import { describe, it } from 'node:test';
 import {
   MAX_SIGNALS,
   countBySource,
+  hiddenWithNewSources,
   liftExpiredMutes,
   mergeSignals,
+  ownedBy,
   pruneUnwatched,
   subjectKey,
   visibleSignals,
@@ -215,5 +217,71 @@ describe('liftExpiredMutes', () => {
     assert.equal(liftExpiredMutes([{ ...base, mutedUntil: 5_000 }], 2_000), null);
     assert.equal(liftExpiredMutes([{ ...base, mutedUntil: null }], 2_000), null);
     assert.equal(liftExpiredMutes([base], 2_000), null);
+  });
+});
+
+describe('a card two subjects fetch', () => {
+  // The same Form 4 arrives for $DJT and for the Trump circle's Insiders part.
+  const forTicker = signal('insider:0001', 100, 'insider', 'DJT');
+  const forGroup = signal('insider:0001', 100, 'insider', 'group:trump');
+  const merged = mergeSignals([forTicker], [forGroup]);
+
+  it('stays one card that belongs to both', () => {
+    assert.equal(merged.length, 1);
+    assert.deepEqual(merged[0]!.owners, [subjectKey('insider', 'DJT'), subjectKey('insider', 'group:trump')]);
+  });
+
+  it('stays visible while either subject is unmuted', () => {
+    const groupMuted = [subject('insider', 'DJT'), subject('insider', 'group:trump', true)];
+    assert.equal(visibleSignals(merged, [], groupMuted).length, 1);
+    const bothMuted = [subject('insider', 'DJT', true), subject('insider', 'group:trump', true)];
+    assert.equal(visibleSignals(merged, [], bothMuted).length, 0);
+  });
+
+  it('survives unfollowing one of them, and then belongs to the other alone', () => {
+    const pruned = pruneUnwatched(merged, [subject('insider', 'DJT')]);
+    assert.equal(pruned.length, 1);
+    assert.deepEqual(pruned[0]!.owners, [subjectKey('insider', 'DJT')]);
+    assert.equal(visibleSignals(pruned, [], [subject('insider', 'DJT', true)]).length, 0);
+  });
+
+  it('keeps the face it was first shown under, whichever subject refreshes', () => {
+    assert.equal(merged[0]!.actor.handle, 'DJT');
+    assert.equal(mergeSignals(merged, [forTicker])[0]!.actor.handle, 'DJT');
+    assert.equal(mergeSignals(merged, [forGroup])[0]!.actor.handle, 'DJT');
+  });
+
+  it('takes the other face once the first subject is unfollowed', () => {
+    const groupOnly = pruneUnwatched(merged, [subject('insider', 'group:trump')]);
+    assert.equal(groupOnly[0]!.actor.handle, 'group:trump', 'no longer opens the unfollowed $DJT');
+    assert.equal(mergeSignals(groupOnly, [forGroup])[0]!.actor.handle, 'group:trump');
+    assert.equal(mergeSignals(groupOnly, [forTicker])[0]!.actor.handle, 'group:trump', 'and keeps it on a re-follow');
+  });
+
+  it('is found under either subject, whichever face it wears', () => {
+    assert.equal(ownedBy(merged[0]!, 'insider', 'group:trump'), true);
+    assert.equal(ownedBy(merged[0]!, 'insider', 'djt'), true);
+    assert.equal(ownedBy(merged[0]!, 'insider', 'AAPL'), false);
+  });
+
+  it('does not mark a plain re-fetch by the same subject', () => {
+    assert.equal(mergeSignals([forTicker], [forTicker])[0]!.owners, undefined);
+  });
+});
+
+describe('hiddenWithNewSources', () => {
+  const before: SourceId[] = ['congress', 'insider', 'policy', 'stocks', 'funds'];
+  const now: SourceId[] = ['congress', 'officials', 'insider', 'policy', 'stocks', 'funds'];
+
+  it('keeps a saved one-source filter showing that source alone', () => {
+    assert.deepEqual(
+      hiddenWithNewSources(['insider', 'policy', 'stocks', 'funds'], before, now),
+      ['officials', 'insider', 'policy', 'stocks', 'funds'],
+    );
+  });
+
+  it('leaves "everything" and any other saved list alone', () => {
+    assert.deepEqual(hiddenWithNewSources([], before, now), []);
+    assert.deepEqual(hiddenWithNewSources(['policy'], before, now), ['policy']);
   });
 });

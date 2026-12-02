@@ -8,7 +8,9 @@ import {
   padCik,
   type TickerEntry,
 } from '@/providers/sec';
+import { TRUMP_COMPANIES, TRUMP_FILERS, TRUMP_GROUP, curatedGroup, groupMatches, groupPart } from '@/groups/curated';
 import { logoUrl } from '@/providers/logos';
+import { newestPage } from '@/providers/page';
 import type {
   Actor,
   GetSignalsOptions,
@@ -20,6 +22,7 @@ import type {
 import {
   TRANSACTION_CODES,
   normalizeForm4,
+  anyFiledAfter,
   parseFilingDay,
   parseForm4,
   principalTransaction,
@@ -186,6 +189,8 @@ export const InsiderProvider: Provider<Form4> = {
   provenance: 'SEC EDGAR, no key required',
 
   subjectAvatarUrl(handle: string): string | null {
+    // A group has no logo of its own; its glyph stands in.
+    if (curatedGroup('insider', handle)) return null;
     return logoUrl(handle.replace(/^\$/, ''));
   },
 
@@ -195,16 +200,17 @@ export const InsiderProvider: Provider<Form4> = {
 
   async searchSubjects(query: string, signal?: AbortSignal): Promise<SubjectResult[]> {
     const term = query.trim().replace(/^\$/, '').toLowerCase();
+    const groups = groupMatches(TRUMP_GROUP, term) ? [groupPart(TRUMP_GROUP, 'insider')] : [];
     // Nothing typed: the companies whose insiders the market watches most,
     // so the screen opens on something to follow. Offline, like the parties.
     if (!term) {
-      return NOTABLE.map((n) => ({
+      return [...groups, ...NOTABLE.map((n) => ({
         source: 'insider' as const,
         handle: n.ticker,
         displayName: n.name,
         subtitle: `$${n.ticker} · ${n.sector}`,
         avatarUrl: logoUrl(n.ticker),
-      }));
+      }))];
     }
 
     let entries: TickerEntry[];
@@ -212,10 +218,10 @@ export const InsiderProvider: Provider<Form4> = {
       entries = await loadTickerMap(signal);
     } catch (err) {
       if (isAbort(err)) throw err;
-      return [];
+      return groups;
     }
 
-    return entries
+    const companies = entries
       .filter(
         (e) => e.ticker.toLowerCase().startsWith(term) || e.title.toLowerCase().includes(term),
       )
@@ -233,18 +239,16 @@ export const InsiderProvider: Provider<Form4> = {
         subtitle: `$${e.ticker.toUpperCase()} · CIK ${padCik(e.cik_str)}`,
         avatarUrl: logoUrl(e.ticker),
       }));
+    return [...groups, ...companies];
   },
 
   async getSignals(handle: string, options: GetSignalsOptions = {}): Promise<Signal[]> {
-    const ticker = handle.replace(/^\$/, '').toUpperCase();
+    if (curatedGroup('insider', handle)) return groupSignals(handle, options);
 
+    const ticker = handle.replace(/^\$/, '').toUpperCase();
     const entries = await loadTickerMap(options.signal);
     const entry = entries.find((e) => e.ticker.toUpperCase() === ticker);
     if (!entry) throw new Error(`No SEC registrant for ticker ${ticker}`);
-
-    const cikPadded = padCik(entry.cik_str);
-    const cikNumeric = String(entry.cik_str);
-    const { refs } = await recentForm4s(cikPadded, options.limit ?? 15, options.signal);
 
     const actor: Actor = {
       handle: ticker,
@@ -252,41 +256,18 @@ export const InsiderProvider: Provider<Form4> = {
       subtitle: `$${ticker}`,
       avatarUrl: logoUrl(ticker),
     };
+    return companySignals(entry, actor, options.limit ?? 15, options);
+  },
 
-    const results = await Promise.allSettled(
-      refs.map(async (ref) => {
-        const filedAt = parseFilingDay(ref.filingDate) ?? Date.now();
-        const parsed = await fetchForm4(cikNumeric, ref, options.signal);
-        if (!parsed) return null;
-        const signal = normalizeForm4(parsed, ref.accessionNumber, actor, filedAt);
-        // The parsed filing travels with its signal: pairing needs the insider's
-        // own name and the transaction code, neither of which survives into the
-        // rendered card.
-        return signal ? { signal, form4: parsed } : null;
-      }),
-    );
-
-    const filings: { signal: Signal; form4: Form4 }[] = [];
-    for (const r of results) {
-      if (r.status === 'fulfilled') {
-        if (r.value) filings.push(r.value);
-      } else if (isAbort(r.reason)) {
-        throw r.reason;
-      }
-      // A single unparseable filing shouldn't lose the rest.
-    }
-
-    let out = filings.map((f) => f.signal);
-    if (options.since !== undefined) {
-      const since = options.since;
-      out = out.filter((s) => s.timestamp > since);
-    }
-    out = out.sort((a, b) => b.timestamp - a.timestamp).slice(0, options.limit ?? 15);
-
-    // Pairing runs over every filing fetched, not just the page being shown:
-    // the sell on screen is usually closing a buy from further back.
-    await attachPriceContext(ticker, out, filings, options.signal);
-    return out;
+  async groupMembers(handle: string): Promise<SubjectResult[] | null> {
+    if (!curatedGroup('insider', handle)) return null;
+    return TRUMP_COMPANIES.map((c) => ({
+      source: 'insider' as const,
+      handle: c.ticker,
+      displayName: c.name,
+      subtitle: `$${c.ticker} · ${c.why}`,
+      avatarUrl: logoUrl(c.ticker),
+    }));
   },
 
   normalizeSignal(raw: Form4, actor: Actor): Signal {
@@ -300,6 +281,165 @@ export const InsiderProvider: Provider<Form4> = {
     return signal;
   },
 };
+
+/** A filed Form 4, parsed, with the reference it was read from. */
+interface ReadForm4 {
+  ref: FilingRef;
+  form4: Form4;
+}
+
+/**
+ * Read each referenced Form 4, from the archive folder of the CIK it was
+ * listed under. One unreadable filing is skipped rather than losing the rest;
+ * an abort still stops everything.
+ */
+async function readForm4s(
+  listed: readonly { cik: string; ref: FilingRef }[],
+  signal?: AbortSignal,
+): Promise<ReadForm4[]> {
+  const results = await Promise.allSettled(
+    listed.map(async ({ cik, ref }) => ({ ref, form4: await fetchForm4(cik, ref, signal) })),
+  );
+  const out: ReadForm4[] = [];
+  for (const r of results) {
+    if (r.status === 'fulfilled') {
+      if (r.value.form4) out.push({ ref: r.value.ref, form4: r.value.form4 });
+    } else if (isAbort(r.reason)) {
+      throw r.reason;
+    }
+  }
+  return out;
+}
+
+/**
+ * A read filing as a card under `actor`. The parsed filing travels with its
+ * signal: pairing needs the insider's own name and the transaction code,
+ * neither of which survives into the rendered card.
+ */
+function toFiling({ ref, form4 }: ReadForm4, actor: Actor): { signal: Signal; form4: Form4 } | null {
+  const filedAt = parseFilingDay(ref.filingDate) ?? Date.now();
+  const signal = normalizeForm4(form4, ref.accessionNumber, actor, filedAt);
+  return signal ? { signal, form4 } : null;
+}
+
+/** One company's Form 4 cards, newest first, with their price context. */
+async function companySignals(
+  entry: TickerEntry,
+  actor: Actor,
+  want: number,
+  options: GetSignalsOptions,
+): Promise<Signal[]> {
+  const ticker = entry.ticker.toUpperCase();
+  const cik = String(entry.cik_str);
+  const { refs } = await recentForm4s(padCik(entry.cik_str), want, options.signal);
+  if (!anyFiledAfter(refs, options.since)) return [];
+
+  const read = await readForm4s(
+    refs.map((ref) => ({ cik, ref })),
+    options.signal,
+  );
+  const filings = read.map((r) => toFiling(r, actor)).filter((f) => f !== null);
+
+  const out = newestPage(
+    filings.map((f) => f.signal),
+    options,
+  );
+
+  // Pairing runs over every filing fetched, not just the page being shown:
+  // the sell on screen is usually closing a buy from further back.
+  await attachPriceContext(ticker, out, filings, options.signal);
+  return out;
+}
+
+/**
+ * A curated group's cards, under the group's handle so the feed keeps them.
+ *
+ * Two kinds of stream: the whole Form 4 history of a company the family owns
+ * outright (Trump Media), and each family member's own filings as a reporting
+ * owner. EDGAR lists a reporting owner's Form 4s under their own ID, at
+ * whatever company they were filed — so a Trump Jr. filing at PSQ is found
+ * even when PSQ's other insiders have filed a dozen times since.
+ *
+ * Each stream gets the feed's small budget behind the SEC queue, even on the
+ * group's own page, which would otherwise wait half a minute.
+ */
+async function groupSignals(handle: string, options: GetSignalsOptions): Promise<Signal[]> {
+  const entries = await loadTickerMap(options.signal);
+  const byTicker = new Map(entries.map((e) => [e.ticker.toUpperCase(), e] as const));
+  const streams = [
+    ...TRUMP_COMPANIES.filter((c) => c.everyone)
+      .map((c) => byTicker.get(c.ticker))
+      .filter((e): e is TickerEntry => !!e)
+      .map((e) => String(e.cik_str)),
+    ...TRUMP_FILERS.map((f) => String(Number(f.cik))),
+  ];
+
+  const listings = await Promise.allSettled(
+    streams.map(async (cik) => {
+      const { refs } = await recentForm4s(padCik(cik), FILINGS_PER_TICKER, options.signal);
+      return refs.map((ref) => ({ cik, ref }));
+    }),
+  );
+
+  // A Trump's own filing at Trump Media is listed in both streams; it is read
+  // once, before anything is downloaded, since each read waits in the SEC queue.
+  const seen = new Set<string>();
+  const toRead: { cik: string; ref: FilingRef }[] = [];
+  let failed = 0;
+  for (const listing of listings) {
+    if (listing.status === 'rejected') {
+      if (isAbort(listing.reason)) throw listing.reason;
+      failed += 1;
+      continue;
+    }
+    for (const item of listing.value) {
+      if (seen.has(item.ref.accessionNumber)) continue;
+      seen.add(item.ref.accessionNumber);
+      toRead.push(item);
+    }
+  }
+  if (streams.length > 0 && failed === streams.length) {
+    throw new Error('No Form 4 history could be loaded for the group');
+  }
+  if (!anyFiledAfter(toRead.map((item) => item.ref), options.since)) return [];
+
+  // Each filing under the issuer it was filed at, by ticker when it is listed.
+  const byIssuer = new Map<string, { signal: Signal; form4: Form4 }[]>();
+  const signals: Signal[] = [];
+  for (const read of await readForm4s(toRead, options.signal)) {
+    const ticker = read.form4.ticker.trim().toUpperCase();
+    const listed = /^[A-Z][A-Z.]{0,5}$/.test(ticker) && ticker !== 'NONE';
+    const actor: Actor = {
+      handle,
+      displayName: read.form4.issuerName,
+      subtitle: [listed ? `$${ticker}` : null, TRUMP_GROUP.label].filter(Boolean).join(' · '),
+      avatarUrl: listed ? logoUrl(ticker) : null,
+    };
+    const filing = toFiling(read, actor);
+    if (!filing) continue;
+    signals.push(filing.signal);
+    if (listed) byIssuer.set(ticker, [...(byIssuer.get(ticker) ?? []), filing]);
+  }
+
+  // Price only what the page shows, as the Congress path does, with the
+  // benchmark loaded once for every company on it. Pairing still sees all of
+  // a company's filings.
+  const page = newestPage(signals, options);
+  const benchmark = once(() => loadSeries(BENCHMARK_SYMBOL, options.signal));
+  await Promise.all(
+    [...byIssuer].map(([ticker, filings]) => {
+      const onPage = page.filter((s) => filings.some((f) => f.signal === s));
+      return attachPriceContext(ticker, onPage, filings, options.signal, benchmark);
+    }),
+  );
+  return page;
+}
+
+/** `load` run on first call only; every caller shares its promise. */
+function once<T>(load: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | null = null;
+  return () => (pending ??= load());
+}
 
 /**
  * Annotate each signal with what the stock did afterwards — and, crucially,
@@ -322,6 +462,8 @@ async function attachPriceContext(
   signals: Signal[],
   filings: readonly { signal: Signal; form4: Form4 }[],
   abortSignal?: AbortSignal,
+  /** The benchmark's series, when several companies' calls share one load. */
+  loadBenchmark: () => Promise<Series> = () => loadSeries(BENCHMARK_SYMBOL, abortSignal),
 ): Promise<void> {
   if (signals.length === 0) return;
 
@@ -333,7 +475,7 @@ async function attachPriceContext(
     let benchmark: Series | null = null;
     if (ticker !== BENCHMARK_SYMBOL) {
       try {
-        benchmark = await loadSeries(BENCHMARK_SYMBOL, abortSignal);
+        benchmark = await loadBenchmark();
       } catch (err) {
         if (isAbort(err)) throw err;
         console.warn('[insider] benchmark series unavailable, showing raw moves:', err);

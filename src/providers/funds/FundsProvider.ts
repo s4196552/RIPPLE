@@ -285,7 +285,9 @@ export const FundsProvider: Provider<never> = {
   label: 'Funds',
   sigil: '',
   color: '#6366F1',
-  icon: 'pie-chart-outline',
+  // Solid, like every other source's icon: the Ionicons outline it replaced
+  // drew at half their weight in the filter chips and on cards.
+  icon: 'fa6:chart-pie',
   blurb: 'Quarterly 13F holdings — what the big funds own, and what they changed',
   subjectNoun: 'a fund',
   provenance: 'SEC EDGAR Form 13F, no key required',

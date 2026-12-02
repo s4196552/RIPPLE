@@ -127,7 +127,7 @@ describe('concentration', () => {
     assert.ok(Math.abs(c.top5 - 0.5) < 1e-9);
     assert.ok(Math.abs(c.top10 - 1) < 1e-9);
     assert.equal(c.hhi, 1000);
-    assert.equal(concentrationVerdict(c.hhi), 'A conviction book');
+    assert.equal(concentrationVerdict(c.hhi), 'Highly concentrated');
   });
 
   it('gives Pershing’s Q1 2026 book the top-five share the post reports', () => {

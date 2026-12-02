@@ -1,4 +1,5 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import * as Font from 'expo-font';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   StyleSheet,
   useColorScheme,
@@ -7,7 +8,15 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { usePreferences } from '@/store/preferences';
-import { darkPalette, paletteFor, type Palette, type ThemeName } from './theme';
+import { FONT_ASSETS } from './fontAssets';
+import {
+  applyFont,
+  darkPalette,
+  paletteFor,
+  type FontChoice,
+  type Palette,
+  type ThemeName,
+} from './theme';
 
 /**
  * Runtime theming.
@@ -23,9 +32,82 @@ import { darkPalette, paletteFor, type Palette, type ThemeName } from './theme';
 const ThemeContext = createContext<Palette>(darkPalette);
 const ThemeNameContext = createContext<ThemeName>('dark');
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
+/** Every face's files are already registered with the OS. */
+function isFaceLoaded(choice: FontChoice): boolean {
+  return Object.keys(FONT_ASSETS[choice]).every((name) => Font.isLoaded(name));
+}
+
+/**
+ * The face that is ready to draw with: the chosen one once its files are
+ * registered, and until then the one before it, so a switch never paints a
+ * frame in the system font. `null` only on a cold start whose saved face is
+ * still loading.
+ *
+ * `font` and `type` are imported directly by every screen, so the face is a
+ * module-level switch (`applyFont`) rather than state. It is flipped here, as
+ * the face becomes ready and just before the state change that re-renders the
+ * tree, and never during a render: a render React discards cannot leave the
+ * switch pointing at a face the screen is not showing.
+ */
+function useReadyFont(choice: FontChoice): FontChoice | null {
+  const [ready, setReady] = useState<FontChoice | null>(() => {
+    if (!isFaceLoaded(choice)) return null;
+    // Once, on mount, before any child has built a style.
+    applyFont(choice);
+    return choice;
+  });
+
+  useEffect(() => {
+    if (ready === choice) return;
+    let live = true;
+    const use = (face: FontChoice) => {
+      if (!live) return;
+      applyFont(face);
+      setReady(face);
+    };
+    Font.loadAsync(FONT_ASSETS[choice])
+      .then(() => use(choice))
+      // A face that fails to load falls back to Instrument Sans, which the
+      // root layout always loads, rather than holding the app on a splash.
+      // A switch that fails keeps the face already on screen. Either way the
+      // setting goes back to the face actually drawn, so Settings and Profile
+      // never name one that is not in use.
+      .catch(() => {
+        if (!live) return;
+        const shown = ready ?? 'instrument';
+        if (ready === null) use(shown);
+        usePreferences.getState().set('font', shown);
+      });
+    return () => {
+      live = false;
+    };
+  }, [choice, ready]);
+
+  return ready;
+}
+
+/**
+ * One palette object per mode, tone pair and face.
+ *
+ * The colours are the same for every face; the copy exists because
+ * `makeStyles` caches on palette identity. A new face therefore means a new
+ * identity, every stylesheet rebuilds with the new `font`, and every
+ * `useTheme` consumer re-renders to pick up inline `type` styles too.
+ */
+const facedPalettes = new Map<string, Palette>();
+function facedPalette(base: Palette, key: string): Palette {
+  let palette = facedPalettes.get(key);
+  if (!palette) {
+    palette = { ...base };
+    facedPalettes.set(key, palette);
+  }
+  return palette;
+}
+
+export function ThemeProvider({ children, fallback = null }: { children: ReactNode; fallback?: ReactNode }) {
   const preference = usePreferences((s) => s.theme);
   const tones = usePreferences((s) => s.tones);
+  const face = useReadyFont(usePreferences((s) => s.font));
   // `useColorScheme` re-renders on OS theme changes, so 'system' tracks the
   // device live rather than only at launch.
   const system = useColorScheme();
@@ -37,7 +119,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   // Two independent axes — the mode, and which pair of colours means up and
   // down — so the palette is looked up by both rather than by theme alone.
-  const palette = paletteFor(name, tones);
+  // The face is a third, for the reason `facedPalette` gives.
+  const palette = facedPalette(paletteFor(name, tones), `${name}:${tones}:${face}`);
+
+  // `useReadyFont` has already pointed `font` and `type` at this face.
+  if (!face) return <>{fallback}</>;
 
   return (
     <ThemeNameContext.Provider value={name}>
@@ -81,9 +167,10 @@ type NamedStyles<T> = { [P in keyof T]: ViewStyle | TextStyle | ImageStyle };
  *   // ...then inside the component:
  *   const styles = useStyles();
  *
- * The cache is keyed on the palette object identity. There are six of those
- * (three modes × two tone pairs) and they are module constants, so the cache
- * holds at most six entries per call site and never grows.
+ * The cache is keyed on the palette object identity. There is one per mode,
+ * tone pair and face (3 × 2 × 6), each made once and kept, so the cache holds
+ * at most 36 entries per call site and in practice the two or three a session
+ * actually visits.
  */
 export function makeStyles<T extends NamedStyles<T> | NamedStyles<any>>(
   factory: (palette: Palette) => T & NamedStyles<any>,

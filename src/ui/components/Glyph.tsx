@@ -1,5 +1,7 @@
 import { FontAwesome6, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ColorValue } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { MARKS, type MarkName } from '../marks';
 
 /**
  * An icon from any of the three sets the app draws from.
@@ -13,7 +15,9 @@ import type { ColorValue } from 'react-native';
 export type GlyphSpec =
   | { family: 'ion'; name: keyof typeof Ionicons.glyphMap }
   | { family: 'mci'; name: keyof typeof MaterialCommunityIcons.glyphMap }
-  | { family: 'fa6'; name: string };
+  | { family: 'fa6'; name: string }
+  /** Ripple's own drawn marks, for subjects no icon font covers. See `../marks`. */
+  | { family: 'mark'; name: MarkName };
 
 interface Props {
   glyph: GlyphSpec;
@@ -31,5 +35,11 @@ export function Glyph({ glyph, size, color }: Props) {
       // FontAwesome6 defaults to its regular style, which has no dome or party
       // marks; `solid` selects the set that does.
       return <FontAwesome6 name={glyph.name} size={size} color={color} solid />;
+    case 'mark':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24">
+          <Path d={MARKS[glyph.name]} fill={color} fillRule="evenodd" />
+        </Svg>
+      );
   }
 }

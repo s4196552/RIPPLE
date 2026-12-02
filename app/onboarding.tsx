@@ -43,7 +43,11 @@ export default function Onboarding() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const themeName = useThemeName();
-  const { width } = useWindowDimensions();
+  const { width, height: windowHeight } = useWindowDimensions();
+  // Each page is exactly the pager's height. A horizontal ScrollView does not
+  // stretch its pages vertically, so they ended where their content did: the
+  // welcome page's button sat mid-screen over an empty bottom third.
+  const [pageHeight, setPageHeight] = useState(windowHeight);
   const setPreference = usePreferences((s) => s.set);
   const scroller = useRef<ScrollView>(null);
   const [page, setPage] = useState(0);
@@ -84,12 +88,14 @@ export default function Onboarding() {
         onMomentumScrollEnd={onScrollEnd}
         scrollEventThrottle={16}
         style={{ flex: 1 }}
+        onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}
       >
-        <View style={{ width }}>
+        <View style={{ width, height: pageHeight }}>
           <Welcome pad={pad} onSkip={() => finish()} onNext={() => goTo(1)} />
         </View>
         <ThemedPage
           width={width}
+          height={pageHeight}
           pad={pad}
           step={2}
           onBack={() => goTo(0)}
@@ -100,6 +106,7 @@ export default function Onboarding() {
         </ThemedPage>
         <ThemedPage
           width={width}
+          height={pageHeight}
           pad={pad}
           step={3}
           onBack={() => goTo(1)}
@@ -108,7 +115,7 @@ export default function Onboarding() {
         >
           <Measured />
         </ThemedPage>
-        <ThemedPage width={width} pad={pad} step={4} onBack={() => goTo(2)}>
+        <ThemedPage width={width} height={pageHeight} pad={pad} step={4} onBack={() => goTo(2)}>
           <Start onFollow={() => finish('follow')} onExplore={() => finish()} />
         </ThemedPage>
       </ScrollView>
@@ -120,6 +127,7 @@ type Pad = { paddingTop: number; paddingBottom: number };
 
 /** The mark and the promise, on the brand backdrop. */
 function Welcome({ pad, onSkip, onNext }: { pad: Pad; onSkip: () => void; onNext: () => void }) {
+  const brand = useBrandStyles();
   return (
     <BrandBackdrop glowAt={0.36}>
       <View style={[brand.page, pad]}>
@@ -173,6 +181,7 @@ function Welcome({ pad, onSkip, onNext }: { pad: Pad; onSkip: () => void; onNext
 /** Back and Skip above, the page, then the step dots and Continue below. */
 function ThemedPage({
   width,
+  height,
   pad,
   step,
   onBack,
@@ -181,6 +190,7 @@ function ThemedPage({
   children,
 }: {
   width: number;
+  height: number;
   pad: Pad;
   step: number;
   onBack: () => void;
@@ -191,7 +201,7 @@ function ThemedPage({
   const c = useTheme();
   const styles = useStyles();
   return (
-    <View style={[styles.page, pad, { width }]}>
+    <View style={[styles.page, pad, { width, height }]}>
       <View style={styles.topBar}>
         <Pressable onPress={onBack} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Back">
           <Ionicons name="chevron-back" size={24} color={c.text} />
@@ -259,7 +269,7 @@ function Sources() {
     <>
       <Heading
         eyebrow="What Ripple watches"
-        title="Five public sources, one feed."
+        title="Six public sources, one feed."
         lede="Every item links to the original filing, so you can always check the source."
       />
       <View style={styles.sourceList}>
@@ -797,8 +807,12 @@ const useStyles = makeStyles((c) => ({
   },
 }));
 
-/** The brand page's styles: fixed colours, the same in every theme. */
-const brand = StyleSheet.create({
+/**
+ * The brand page's styles: fixed colours, the same in every theme. Still built
+ * through `makeStyles`, which ignores the palette here, so the type follows the
+ * face chosen in Settings when the introduction is shown again.
+ */
+const useBrandStyles = makeStyles(() => ({
   page: {
     flex: 1,
   },
@@ -902,4 +916,4 @@ const brand = StyleSheet.create({
     fontSize: 16,
     color: BRAND.ink,
   },
-});
+}));

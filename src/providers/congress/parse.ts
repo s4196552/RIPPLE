@@ -394,11 +394,15 @@ export function normalizeTrade(trade: ParsedTrade, actor: Actor): Signal {
       discretionary: true,
       // A partial sale is still a sale, but the filing says which, and so do we.
       kindLabel: buy ? 'PURCHASE' : /partial/i.test(trade.transaction) ? 'PARTIAL SALE' : 'SALE',
-      assetName: trade.ticker.toUpperCase(),
+      // The company as filed when the source names it, as `TradeDetail`
+      // documents; reading it back out of the sentence lost the full stop in
+      // "Apple Inc." on the card.
+      assetName: trade.assetName || trade.ticker.toUpperCase(),
       // The disclosed band, not its midpoint: the range is what was actually
       // filed, and the midpoint is our estimate of it.
       amountLabel: trade.range ?? (amount ? money(amount) : null),
       tradedAt: Number.isFinite(traded) ? traded : null,
+      disclosedAt: Number.isFinite(disclosed) ? disclosed : null,
     },
   };
 }

@@ -15,6 +15,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
  */
 
 export type {
+  FontPreference,
   LinkTarget,
   Preferences,
   RefreshInterval,
@@ -51,12 +52,15 @@ export const usePreferences = create<PreferencesState>()(
       partialize: (state) => ({
         theme: state.theme,
         tones: state.tones,
+        font: state.font,
         haptics: state.haptics,
         refreshInterval: state.refreshInterval,
         startTab: state.startTab,
         linkTarget: state.linkTarget,
         dailyDigest: state.dailyDigest,
         onboarded: state.onboarded,
+        tabBarLift: state.tabBarLift,
+        tabBarTipSeen: state.tabBarTipSeen,
       }),
       /**
        * A stored value that is no longer valid — a preference removed in a

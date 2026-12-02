@@ -1,4 +1,5 @@
 import type { Signal, SourceId } from '@/providers/types';
+import { ownedBy } from './merge.ts';
 import type { WatchedSubject } from './watchlist';
 
 /**
@@ -103,10 +104,7 @@ export function derivedTickerSubjects(
   for (const group of subjects) {
     if (group.muted || !isPartyHandle(group.source, group.handle)) continue;
 
-    const own = signals.filter(
-      (s) =>
-        s.source === 'congress' && s.actor.handle.toLowerCase() === group.handle.toLowerCase(),
-    );
+    const own = signals.filter((s) => ownedBy(s, 'congress', group.handle));
 
     for (const ticker of topTickers(own, DERIVED_TICKERS_PER_GROUP)) {
       const via = viaByTicker.get(ticker);

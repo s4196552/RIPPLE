@@ -198,7 +198,8 @@ function dayMonth(at: number): { day: number; month: string; year: number } {
 /** `9 Jul` — the short date the axis and headers use. */
 export function shortDate(at: number): string {
   const { day, month } = dayMonth(at);
-  return `${day} ${month}`;
+  // A non-breaking space: "18 Aug" split across lines reads as two facts.
+  return `${day} ${month}`;
 }
 
 /**

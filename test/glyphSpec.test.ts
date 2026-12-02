@@ -56,6 +56,16 @@ describe('icon names in the app', () => {
     }
   });
 
+  it('every provider icon is solid, so the sources sit at one weight', () => {
+    // Funds once used Ionicons' pie-chart-outline, which drew at half the
+    // weight of the solid marks beside it in the filter chips.
+    for (const { path, text } of SOURCES.filter((f) => /Provider\.ts$/.test(f.path))) {
+      for (const [, spec] of text.matchAll(/^\s*icon: '([^']+)',$/gm)) {
+        assert.ok(!/-outline$|-sharp$/.test(spec!), `${path}: ${spec} is an outline icon`);
+      }
+    }
+  });
+
   // FontAwesome6 names are the only ones TypeScript cannot check, so every one
   // written anywhere in the app is checked here, in both spellings.
   it('every FontAwesome6 name exists in its solid style', () => {

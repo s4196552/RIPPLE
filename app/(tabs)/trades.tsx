@@ -24,6 +24,7 @@ import { type Tone } from '@/ui/tone';
 import { TonePill } from '@/ui/components/TonePill';
 import { openLink } from '@/lib/feedback';
 import { useTabBarSpace } from '@/ui/components/FloatingTabBar';
+import { useHideTabBarOnScroll } from '@/ui/tabBarVisibility';
 
 /**
  * Disclosed transactions as a table, plus what the watched group traded most.
@@ -41,6 +42,8 @@ export default function TradesScreen() {
   const styles = useStyles();
   // Room for the last row to scroll clear of the floating tab bar.
   const tabSpace = useTabBarSpace();
+  // The bar slides away while this list is read.
+  const barScroll = useHideTabBarOnScroll();
   const router = useRouter();
 
   const signals = useFeed((s) => s.signals);
@@ -87,10 +90,11 @@ export default function TradesScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: tabSpace }]}>
+    <ScrollView {...barScroll} style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: tabSpace }]}>
       {rows.length > 0 && (
         <>
-          <Text style={styles.sectionTitle}>Trades</Text>
+          {/* Not "Trades": the header already names the screen. */}
+          <Text style={styles.sectionTitle}>Latest disclosures</Text>
           <Text style={styles.sectionNote}>Stocks &amp; crypto · {rows.length} disclosed</Text>
 
           {rows.map((row) => (

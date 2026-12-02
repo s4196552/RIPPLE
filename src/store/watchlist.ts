@@ -1,11 +1,27 @@
+import { reachOf, withGroupParts } from '@/groups/curated';
 import type { BackupSubject } from '@/lib/backup';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { SourceId, SubjectResult } from '@/providers/types';
-import { liftExpiredMutes, subjectKey } from './merge';
+import { hiddenWithNewSources, liftExpiredMutes, subjectKey } from './merge';
+
+/**
+ * The sources at each saved-state version, for `migrate`. Snapshots, not the
+ * registry: a migration reads what the data meant when it was written.
+ */
+const SOURCES_BEFORE_OFFICIALS: SourceId[] = ['congress', 'insider', 'policy', 'stocks', 'funds'];
+const SOURCES_V1: SourceId[] = ['congress', 'officials', 'insider', 'policy', 'stocks', 'funds'];
 
 export { subjectKey };
+
+/**
+ * The watchlist keys an action on one subject reaches: a curated group is one
+ * subject per source but is followed, muted and unfollowed as one.
+ */
+function reach(source: SourceId, handle: string): Set<string> {
+  return new Set(reachOf(source, handle).map((s) => subjectKey(s.source, s.handle)));
+}
 
 /**
  * The user's watchlist, persisted to device storage.
@@ -76,7 +92,7 @@ export const useWatchlist = create<WatchlistState>()(
           const fresh: WatchedSubject[] = [];
           const now = Date.now();
 
-          for (const result of results) {
+          for (const result of withGroupParts(results)) {
             const key = subjectKey(result.source, result.handle);
             if (have.has(key)) continue;
             have.add(key);
@@ -138,29 +154,37 @@ export const useWatchlist = create<WatchlistState>()(
       },
 
       remove: (source, handle) =>
-        set((state) => ({
-          subjects: state.subjects.filter(
-            (s) => subjectKey(s.source, s.handle) !== subjectKey(source, handle),
-          ),
-        })),
+        set((state) => {
+          const keys = reach(source, handle);
+          return { subjects: state.subjects.filter((s) => !keys.has(subjectKey(s.source, s.handle))) };
+        }),
 
       toggleMute: (source, handle) =>
-        set((state) => ({
-          subjects: state.subjects.map((s) =>
-            subjectKey(s.source, s.handle) === subjectKey(source, handle)
-              ? { ...s, muted: !s.muted, mutedUntil: null }
-              : s,
-          ),
-        })),
+        set((state) => {
+          const keys = reach(source, handle);
+          // Every part follows the one acted on, so a group never ends half muted.
+          const target = state.subjects.find(
+            (s) => subjectKey(s.source, s.handle) === subjectKey(source, handle),
+          );
+          const muted = !target?.muted;
+          return {
+            subjects: state.subjects.map((s) =>
+              keys.has(subjectKey(s.source, s.handle)) ? { ...s, muted, mutedUntil: null } : s,
+            ),
+          };
+        }),
 
       setMute: (source, handle, until) =>
-        set((state) => ({
-          subjects: state.subjects.map((s) =>
-            subjectKey(s.source, s.handle) === subjectKey(source, handle)
-              ? { ...s, muted: until !== false, mutedUntil: until === false ? null : until }
-              : s,
-          ),
-        })),
+        set((state) => {
+          const keys = reach(source, handle);
+          return {
+            subjects: state.subjects.map((s) =>
+              keys.has(subjectKey(s.source, s.handle))
+                ? { ...s, muted: until !== false, mutedUntil: until === false ? null : until }
+                : s,
+            ),
+          };
+        }),
 
       expireMutes: (now = Date.now()) => {
         const lifted = liftExpiredMutes(get().subjects, now);
@@ -177,6 +201,16 @@ export const useWatchlist = create<WatchlistState>()(
     {
       name: 'ripple.watchlist.v1',
       storage: createJSONStorage(() => AsyncStorage),
+      // 1: Officials joined the sources. A saved one-source filter is a list of
+      // the others hidden, so it learns to hide Officials too.
+      version: 1,
+      migrate: (persisted, version) => {
+        const state = persisted as { hiddenSources?: SourceId[] } | undefined;
+        if (version < 1 && state?.hiddenSources) {
+          state.hiddenSources = hiddenWithNewSources(state.hiddenSources, SOURCES_BEFORE_OFFICIALS, SOURCES_V1);
+        }
+        return state as WatchlistState;
+      },
       partialize: (state) => ({
         subjects: state.subjects,
         hiddenSources: state.hiddenSources,

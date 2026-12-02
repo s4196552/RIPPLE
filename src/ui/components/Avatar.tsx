@@ -27,6 +27,12 @@ interface Props {
    * animal, say, where initials like "RE" would mean nothing.
    */
   glyph?: GlyphSpec;
+  /**
+   * Fixed colours for the glyph's plate, the same in every mode, for a
+   * subject whose identity is its colours. Only the White House uses it:
+   * its own navy with the building in white. Everything else stays neutral.
+   */
+  plate?: { fill: string; ink: string };
 }
 
 /**
@@ -42,6 +48,7 @@ export function Avatar({
   square = false,
   logo = false,
   glyph,
+  plate,
 }: Props) {
   const c = useTheme();
   const styles = useStyles();
@@ -69,8 +76,8 @@ export function Avatar({
 
   if ((!uri || failed) && glyph) {
     return (
-      <View style={[styles.fallback, shape, { backgroundColor: c.surfaceAlt }]}>
-        <Glyph glyph={glyph} size={size * 0.5} color={ink} />
+      <View style={[styles.fallback, shape, { backgroundColor: plate?.fill ?? c.surfaceAlt }]}>
+        <Glyph glyph={glyph} size={size * 0.5} color={plate?.ink ?? ink} />
       </View>
     );
   }

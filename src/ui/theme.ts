@@ -233,22 +233,107 @@ export function paletteFor(theme: ThemeName, tone: ToneMode): Palette {
   return tone === 'classic' ? CLASSIC_PALETTES[theme] : ACCESSIBLE_PALETTES[theme];
 }
 
+/** The interface typefaces someone can choose in Settings. */
+export type FontChoice = 'instrument' | 'plex' | 'public' | 'geist' | 'schibsted' | 'space';
+
+export interface FontFamily {
+  label: string;
+  /** One line for Settings on what the face is like. */
+  note: string;
+  regular: string;
+  medium: string;
+  semibold: string;
+  bold: string;
+  /**
+   * Multiplies every `type` size so the face sets no wider than Instrument
+   * Sans, which the layouts were drawn for. Measured on the app's own copy
+   * (card sentences, tab and chip labels, uppercase stamps) against
+   * Instrument at the same size, then taken from the widest of the three:
+   * Schibsted's capitals run 3.9% wide and Space Grotesk's sentences 4.0%,
+   * hence 0.96. So anything that fits today fits in every face.
+   */
+  scale: number;
+}
+
+export const FONT_FAMILIES: Record<FontChoice, FontFamily> = {
+  instrument: {
+    label: 'Instrument Sans',
+    note: 'Narrow and crisp. The default.',
+    regular: 'InstrumentSans_400Regular',
+    medium: 'InstrumentSans_500Medium',
+    semibold: 'InstrumentSans_600SemiBold',
+    bold: 'InstrumentSans_700Bold',
+    scale: 1,
+  },
+  plex: {
+    label: 'IBM Plex Sans',
+    note: 'Matches the figures. Technical, like a printed report.',
+    regular: 'IBMPlexSans_400Regular',
+    medium: 'IBMPlexSans_500Medium',
+    semibold: 'IBMPlexSans_600SemiBold',
+    bold: 'IBMPlexSans_700Bold',
+    scale: 1,
+  },
+  public: {
+    label: 'Public Sans',
+    note: 'Made for US government sites. Plain and neutral.',
+    regular: 'PublicSans_400Regular',
+    medium: 'PublicSans_500Medium',
+    semibold: 'PublicSans_600SemiBold',
+    bold: 'PublicSans_700Bold',
+    scale: 0.98,
+  },
+  geist: {
+    label: 'Geist',
+    note: 'Tight and modern. Clean at small sizes.',
+    regular: 'Geist_400Regular',
+    medium: 'Geist_500Medium',
+    semibold: 'Geist_600SemiBold',
+    bold: 'Geist_700Bold',
+    scale: 0.98,
+  },
+  schibsted: {
+    label: 'Schibsted Grotesk',
+    note: 'Made for news. Sturdy, like a financial paper.',
+    regular: 'SchibstedGrotesk_400Regular',
+    medium: 'SchibstedGrotesk_500Medium',
+    semibold: 'SchibstedGrotesk_600SemiBold',
+    bold: 'SchibstedGrotesk_700Bold',
+    scale: 0.96,
+  },
+  space: {
+    label: 'Space Grotesk',
+    note: 'Quirky, technical shapes. The boldest change.',
+    regular: 'SpaceGrotesk_400Regular',
+    medium: 'SpaceGrotesk_500Medium',
+    semibold: 'SpaceGrotesk_600SemiBold',
+    bold: 'SpaceGrotesk_700Bold',
+    scale: 0.96,
+  },
+};
+
+export const FONT_CHOICES = Object.keys(FONT_FAMILIES) as FontChoice[];
+
 /**
  * Font families, one per weight.
  *
- * Instrument Sans for everything, IBM Plex Mono for tickers, prices and
- * counts. Each weight is its own family because a custom font with a
+ * The chosen interface face for everything, IBM Plex Mono for tickers, prices
+ * and counts. Each weight is its own family because a custom font with a
  * `fontWeight` on top gets a synthesised bold on Android — so styles set
- * `fontFamily` and never `fontWeight`. Loaded in `app/_layout.tsx`.
+ * `fontFamily` and never `fontWeight`.
+ *
+ * Mutable on purpose: `applyFont` rewrites it in place when the face changes,
+ * so the many styles that read `font.bold` pick the new face up the next time
+ * they are built. `ThemeProvider` makes sure they are rebuilt.
  */
 export const font = {
-  regular: 'InstrumentSans_400Regular',
-  medium: 'InstrumentSans_500Medium',
-  semibold: 'InstrumentSans_600SemiBold',
-  bold: 'InstrumentSans_700Bold',
+  regular: FONT_FAMILIES.instrument.regular,
+  medium: FONT_FAMILIES.instrument.medium,
+  semibold: FONT_FAMILIES.instrument.semibold,
+  bold: FONT_FAMILIES.instrument.bold,
   mono: 'IBMPlexMono_500Medium',
   monoSemibold: 'IBMPlexMono_600SemiBold',
-} as const;
+};
 
 export const space = {
   xs: 4,
@@ -267,7 +352,7 @@ export const radius = {
 } as const;
 
 export const type = {
-  /** Screen titles in the tab headers: "Signals", "Watchlist". */
+  /** Large titles on the Add screens. Tab headers use `title`, in capitals. */
   display: { fontSize: 28, lineHeight: 34, fontFamily: font.bold, letterSpacing: -0.3 },
   title: { fontSize: 20, lineHeight: 26, fontFamily: font.bold, letterSpacing: -0.2 },
   heading: { fontSize: 16, lineHeight: 21, fontFamily: font.semibold },
@@ -293,6 +378,59 @@ export const type = {
   /** Tickers, prices, counts. Tabular so columns of figures line up. */
   mono: { fontSize: 13, lineHeight: 18, fontFamily: font.monoSemibold, fontVariant: ['tabular-nums'] as ['tabular-nums'] },
 } as const;
+
+/** The smallest text size the app allows (DESIGN.md). Scaling never goes under it. */
+export const MIN_TEXT_SIZE = 10;
+
+/** Which weight each level is set in. `mono` is absent: figures stay in Plex Mono. */
+const TYPE_WEIGHTS = {
+  display: 'bold',
+  title: 'bold',
+  heading: 'semibold',
+  body: 'regular',
+  bodyTight: 'regular',
+  label: 'semibold',
+  caption: 'regular',
+  micro: 'semibold',
+  eyebrow: 'semibold',
+  tag: 'bold',
+} as const satisfies Record<Exclude<keyof typeof type, 'mono'>, keyof typeof font>;
+
+const BASE_SIZES = Object.fromEntries(
+  Object.keys(TYPE_WEIGHTS).map((key) => [key, type[key as keyof typeof TYPE_WEIGHTS].fontSize]),
+) as Record<keyof typeof TYPE_WEIGHTS, number>;
+
+let activeFont: FontChoice = 'instrument';
+
+/** The face `font` and `type` currently point at. */
+export function currentFont(): FontChoice {
+  return activeFont;
+}
+
+/**
+ * Point `font` and every `type` level at another face, in place.
+ *
+ * Sizes are multiplied by the face's `scale` so it sets no wider than
+ * Instrument Sans, but never below `MIN_TEXT_SIZE`. Line heights stay as they
+ * are, so rows keep their height and the vertical rhythm does not shift.
+ * Idempotent: calling it again with the current face does nothing.
+ */
+export function applyFont(choice: FontChoice): void {
+  const family = FONT_FAMILIES[choice] ?? FONT_FAMILIES.instrument;
+  if (choice === activeFont && font.regular === family.regular) return;
+
+  font.regular = family.regular;
+  font.medium = family.medium;
+  font.semibold = family.semibold;
+  font.bold = family.bold;
+
+  for (const key of Object.keys(TYPE_WEIGHTS) as (keyof typeof TYPE_WEIGHTS)[]) {
+    const level = type[key] as { fontFamily: string; fontSize: number };
+    level.fontFamily = font[TYPE_WEIGHTS[key]];
+    level.fontSize = Math.max(MIN_TEXT_SIZE, Math.round(BASE_SIZES[key] * family.scale * 10) / 10);
+  }
+  activeFont = FONT_FAMILIES[choice] ? choice : 'instrument';
+}
 
 /**
  * Slop needed to grow a `size`-square control to the ~44pt minimum target.

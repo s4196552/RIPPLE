@@ -398,10 +398,22 @@ with `on-accent` text.
 
 ## Typography
 
-**The platform system font: San Francisco on iOS, Roboto on Android.** The app
-ships no font files and loads none. `expo-font` is installed but unused. Don't
-specify Inter, SF Pro or any other webfont. The only other family is
-monospace (`Menlo` / `monospace`), used for the backup code block.
+**Instrument Sans by default, with five alternatives in Settings → Profile →
+Font:** IBM Plex Sans, Public Sans, Geist, Schibsted Grotesk and Space Grotesk.
+Tickers, prices and counts stay in **IBM Plex Mono** whichever face is chosen.
+All of them ship in the bundle from `@expo-google-fonts`. The face is switched
+in place by `applyFont` in `src/ui/theme.ts`, through `ThemeProvider`: styles
+set `fontFamily` from `font.*` and `type.*`, never a family name, so they all
+follow.
+
+- **Every face fits wherever Instrument Sans fits.** Each one carries a
+  `scale` (0.96–1) measured against Instrument on the app's own copy, and every
+  `type` size is multiplied by it. Line heights don't change, so rows keep their
+  height. Scaling never goes below 10pt.
+- **Draw for Instrument Sans at 320 wide.** If a layout fits there, it fits in
+  every face. On screens under 360 wide the header's Follow button drops its
+  word and keeps the icon, so WATCHLIST still clears the buttons.
+- Don't add a face without measuring it the same way and giving it a `scale`.
 
 | Level | Size / weight / tracking | Line height | Role |
 |---|---|---|---|
@@ -574,9 +586,9 @@ inline with `makeStyles` in each screen. The shared components are:
   (no ring), a `heading` title, `body-tight` copy in `text-muted` centred at
   max width 280, and an optional `button-primary` with an optional leading
   icon.
-- `StarterNotice(onPress)` — an inset `surface` card with a hairline border,
-  a two-line explanation and an outlined "+ Follow" affordance. The whole card
-  is a single accessible element.
+- The starter feed is labelled in the Signals meta line ("Starter feed: a
+  sample from each source · updated …"), not a card: the header's Follow is
+  the one call to action.
 - Defined inside screens: `DigestHeader` (one line: day label in `label`, an
   optional headline tag, a hairline rule, and the counts in `caption`),
   `NavControls` (stack screens only — tab roots have none), `SettingsButton`.

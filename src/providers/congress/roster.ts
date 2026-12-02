@@ -13,6 +13,7 @@
  * party on somebody's trade.
  */
 
+import { TRUMP_ALLIES, TRUMP_GROUP, curatedGroup, groupPart } from '../../groups/curated.ts';
 import { orderLinks, socialLink, youtubeChannel } from '../../lib/social.ts';
 import type { SocialLink, SubjectProfile } from '../types.ts';
 
@@ -341,7 +342,14 @@ export type CongressScope =
   | { kind: 'member'; handle: string }
   | { kind: 'party'; party: Party }
   | { kind: 'chamber'; chamber: Chamber }
+  /** A curated group from `@/groups/curated`, matched by bioguide ID. */
+  | { kind: 'group'; members: ReadonlySet<string> }
   | { kind: 'all' };
+
+/** Bioguide IDs for each curated group with a part in Congress. */
+const GROUP_MEMBERS: Record<string, ReadonlySet<string>> = {
+  [TRUMP_GROUP.id]: TRUMP_ALLIES,
+};
 
 const PARTY_BY_HANDLE: Record<string, Party> = {
   republican: 'Republican',
@@ -357,6 +365,10 @@ const CHAMBER_BY_HANDLE: Record<string, Chamber> = {
 export function parseScope(handle: string): CongressScope {
   const value = handle.trim();
   if (value.toLowerCase() === 'all') return { kind: 'all' };
+
+  const group = curatedGroup('congress', value);
+  const members = group ? GROUP_MEMBERS[group.id] : undefined;
+  if (members) return { kind: 'group', members };
 
   const colon = value.indexOf(':');
   if (colon > 0) {
@@ -388,12 +400,17 @@ export function scopeIncludes(scope: CongressScope, legislator: Legislator | nul
       return legislator?.party === scope.party;
     case 'chamber':
       return legislator?.chamber === scope.chamber;
+    case 'group':
+      return !!legislator && scope.members.has(legislator.bioguide);
     case 'member':
       return false;
   }
 }
 
-/** The group subjects offered in the add flow, before any typing. */
+/**
+ * The group subjects offered in the add flow, before any typing. Curated
+ * groups come last; the Follow screen gives them a section of their own.
+ */
 export const CONGRESS_SCOPES: { handle: string; label: string; subtitle: string }[] = [
   // "All members" rather than "All of Congress" so the monogram fallback reads
   // as initials (AM) beside RE / DE / IN, instead of the meaningless "AO".
@@ -405,6 +422,9 @@ export const CONGRESS_SCOPES: { handle: string; label: string; subtitle: string 
     label: 'Independents',
     subtitle: 'Trades filed by independent members',
   },
+  (({ handle, displayName, subtitle }) => ({ handle, label: displayName, subtitle }))(
+    groupPart(TRUMP_GROUP, 'congress'),
+  ),
 ];
 
 /** Colour for a party chip. Deliberately muted — these are not campaign logos. */

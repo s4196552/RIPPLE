@@ -17,6 +17,14 @@ export type ThemePreference = 'system' | 'dark' | 'black' | 'light';
  */
 export type TonePreference = 'classic' | 'accessible';
 
+/**
+ * The interface typeface.
+ *
+ * Mirrors `FontChoice` in `@/ui/theme`, redeclared here for the same reason
+ * as `TonePreference`.
+ */
+export type FontPreference = 'instrument' | 'plex' | 'public' | 'geist' | 'schibsted' | 'space';
+
 /** Minutes between background polls, or 'off' to only refresh on demand. */
 export type RefreshInterval = 5 | 10 | 30 | 'off';
 
@@ -35,6 +43,8 @@ export interface Preferences {
    * or any other combination.
    */
   tones: TonePreference;
+  /** The face every screen is set in. Figures stay in IBM Plex Mono. */
+  font: FontPreference;
   /** Haptic feedback on press. Ignored on web, which has no haptics. */
   haptics: boolean;
   refreshInterval: RefreshInterval;
@@ -52,6 +62,15 @@ export interface Preferences {
    * cleared from Settings to show it again.
    */
   onboarded: boolean;
+  /**
+   * Where the floating tab bar was dropped, as a fraction of how far it can
+   * travel: 0 is its usual place at the bottom, 1 as high as it may go. A
+   * fraction rather than points so it holds across screen sizes. See
+   * `@/ui/tabBarDock`.
+   */
+  tabBarLift: number;
+  /** The one-time "drag to move the bar" tip has been shown. */
+  tabBarTipSeen: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -63,12 +82,15 @@ export const DEFAULT_PREFERENCES: Preferences = {
   // modes, and it stays readable with red-green colour blindness. Green/red is
   // one tap away in Settings for anyone who wants the convention.
   tones: 'accessible',
+  font: 'instrument',
   haptics: true,
   refreshInterval: 10,
   startTab: 'index',
   linkTarget: 'in-app',
   dailyDigest: true,
   onboarded: false,
+  tabBarLift: 0,
+  tabBarTipSeen: false,
 };
 
 /** Milliseconds for a refresh interval, or null when polling is off. */
@@ -78,6 +100,7 @@ export function pollIntervalMs(interval: RefreshInterval): number | null {
 
 const THEMES: ThemePreference[] = ['system', 'dark', 'black', 'light'];
 const TONES: TonePreference[] = ['classic', 'accessible'];
+const FONTS: FontPreference[] = ['instrument', 'plex', 'public', 'geist', 'schibsted', 'space'];
 const INTERVALS: RefreshInterval[] = [5, 10, 30, 'off'];
 const START_TABS: StartTab[] = ['index', 'trades', 'timeline', 'watchlist'];
 const LINK_TARGETS: LinkTarget[] = ['in-app', 'system'];
@@ -96,6 +119,7 @@ export function sanitize(stored: unknown): Partial<Preferences> {
 
   if (THEMES.includes(raw.theme as ThemePreference)) clean.theme = raw.theme as ThemePreference;
   if (TONES.includes(raw.tones as TonePreference)) clean.tones = raw.tones as TonePreference;
+  if (FONTS.includes(raw.font as FontPreference)) clean.font = raw.font as FontPreference;
   if (typeof raw.haptics === 'boolean') clean.haptics = raw.haptics;
   if (INTERVALS.includes(raw.refreshInterval as RefreshInterval)) {
     clean.refreshInterval = raw.refreshInterval as RefreshInterval;
@@ -106,6 +130,12 @@ export function sanitize(stored: unknown): Partial<Preferences> {
   }
   if (typeof raw.dailyDigest === 'boolean') clean.dailyDigest = raw.dailyDigest;
   if (typeof raw.onboarded === 'boolean') clean.onboarded = raw.onboarded;
+  // Out of range is clamped rather than dropped: a hand-edited 1.5 still
+  // meant "high up", and the bar must stay on screen either way.
+  if (typeof raw.tabBarLift === 'number' && Number.isFinite(raw.tabBarLift)) {
+    clean.tabBarLift = Math.min(1, Math.max(0, raw.tabBarLift));
+  }
+  if (typeof raw.tabBarTipSeen === 'boolean') clean.tabBarTipSeen = raw.tabBarTipSeen;
 
   return clean;
 }

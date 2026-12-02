@@ -1,0 +1,183 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Ripple art generator</title>
+<style>body{margin:0;background:#111;color:#ccc;font:13px system-ui} canvas{width:234px;height:506px;margin:6px}</style>
+<div id="log">rendering…</div>
+<div id="out"></div>
+<script>
+// Phone-sized portrait, the onboarding's own colours (BrandBackdrop.BRAND).
+const W = 1170, H = 2532;
+const CX = W / 2, CY = H * 0.36; // where the welcome page's mark sits (glowAt 0.36)
+const C = {
+  indigo: [31, 7, 102], core: [21, 4, 56], royal: [27, 66, 169],
+  sky: [33, 161, 228], ink: [11, 9, 24], text: [244, 243, 251],
+};
+
+function rng(seed) { // mulberry32
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+
+// The backdrop's linear gradient: indigo → core (48%) → ink, top-left to bottom-right.
+const gx = 0.6 * W, gy = H, glen2 = gx * gx + gy * gy;
+function baseAt(x, y) {
+  const t = clamp(((x - 0.2 * W) * gx + y * gy) / glen2);
+  return t < 0.48 ? mix(C.indigo, C.core, t / 0.48) : mix(C.core, C.ink, (t - 0.48) / 0.52);
+}
+// Keeps the lower third quiet for the copy and the button.
+const calm = (y) => 1 - smooth(0.56 * H, 0.84 * H, y);
+
+function perPixel(fn, seed) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(W, H);
+  const d = img.data, r = rng(seed);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const c = fn(x, y);
+      const n = (r() - 0.5) * 3; // dither against banding
+      const i = (y * W + x) * 4;
+      d[i] = clamp(c[0] + n, 0, 255); d[i + 1] = clamp(c[1] + n, 0, 255); d[i + 2] = clamp(c[2] + n, 0, 255); d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return cv;
+}
+const add = (c, k, s) => [c[0] + k[0] * s, c[1] + k[1] * s, c[2] + k[2] * s];
+
+// 1 · Pond: one drop at the mark, slow rings fading outwards, a royal bloom under it.
+function pond() {
+  const lambda = 170, decay = 900;
+  return perPixel((x, y) => {
+    const dx = x - CX, dy = y - CY, r = Math.hypot(dx, dy);
+    let c = baseAt(x, y);
+    const bloom = Math.exp(-((r / 640) ** 2));
+    c = mix(c, C.royal, 0.5 * bloom);
+    const wave = Math.sin((2 * Math.PI * r) / lambda - 1.2) * Math.exp(-r / decay) * smooth(90, 260, r);
+    const k = calm(y);
+    c = add(c, C.sky, 0.42 * Math.max(0, wave) ** 2.2 * k);
+    c = mix(c, C.core, 0.35 * Math.max(0, -wave) * k);
+    return c;
+  }, 1);
+}
+
+// 2 · Crossing: three sources at once, their rings drawn as thin crests that
+// pass through each other — many filings, one feed.
+function crossing() {
+  const src = [
+    { x: 0.12 * W, y: 0.14 * H, l: 150, d: 950, p: 0, a: 0.7 },
+    { x: 0.92 * W, y: 0.24 * H, l: 150, d: 950, p: 1.7, a: 0.7 },
+    { x: CX, y: CY, l: 170, d: 1100, p: 3.1, a: 1 },
+  ];
+  return perPixel((x, y) => {
+    let line = 0;
+    for (const s of src) {
+      const r = Math.hypot(x - s.x, y - s.y);
+      const w = Math.cos((2 * Math.PI * r) / s.l + s.p);
+      line += s.a * Math.max(0, w) ** 18 * Math.exp(-r / s.d) * smooth(40, 220, r);
+    }
+    const r0 = Math.hypot(x - CX, y - CY);
+    let c = mix(baseAt(x, y), C.royal, 0.45 * Math.exp(-((r0 / 680) ** 2)));
+    const k = calm(y);
+    c = add(c, C.sky, 0.36 * Math.min(1.6, line) * k);
+    c = add(c, C.text, 0.12 * Math.max(0, line - 1) * k);
+    return c;
+  }, 2);
+}
+
+// 3 · Light: a lit water surface, seen from above — specular glints on each crest.
+function light() {
+  const drops = [{ x: CX, y: CY, A: 24, l: 175, d: 760 }];
+  const L = (() => { const v = [-0.45, -0.6, 0.66]; const m = Math.hypot(...v); return v.map((a) => a / m); })();
+  const Hh = (() => { const v = [L[0], L[1], L[2] + 1]; const m = Math.hypot(...v); return v.map((a) => a / m); })();
+  return perPixel((x, y) => {
+    let gxs = 0, gys = 0;
+    for (const s of drops) {
+      const dx = x - s.x, dy = y - s.y, r = Math.hypot(dx, dy) + 1e-6;
+      const ph = (2 * Math.PI * r) / s.l, e = Math.exp(-r / s.d) * smooth(60, 220, r);
+      const dh = s.A * e * ((2 * Math.PI / s.l) * Math.cos(ph) - Math.sin(ph) / s.d);
+      gxs += (dh * dx) / r; gys += (dh * dy) / r;
+    }
+    const nm = Math.hypot(gxs, gys, 1);
+    const N = [-gxs / nm, -gys / nm, 1 / nm];
+    const diff = N[0] * L[0] + N[1] * L[1] + N[2] * L[2];
+    const spec = Math.max(0, N[0] * Hh[0] + N[1] * Hh[1] + N[2] * Hh[2]) ** 60;
+    const r0 = Math.hypot(x - CX, y - CY);
+    let c = mix(baseAt(x, y), C.royal, 0.45 * Math.exp(-((r0 / 620) ** 2)));
+    const k = calm(y);
+    c = c.map((v) => v * (0.82 + 0.3 * (diff - 0.66) * 3 * k));
+    c = add(c, C.sky, 0.9 * spec * k);
+    c = add(c, C.text, 0.45 * spec ** 3 * k);
+    return c;
+  }, 3);
+}
+
+// 4 · Tide: drawn rings, like a tide table's contours, with filings as points on them.
+function tide() {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createLinearGradient(0.2 * W, 0, 0.8 * W, H);
+  g.addColorStop(0, '#1F0766'); g.addColorStop(0.48, '#150438'); g.addColorStop(1, '#0B0918');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const b = ctx.createRadialGradient(CX, CY, 0, CX, CY, 760);
+  b.addColorStop(0, 'rgba(27,66,169,0.55)'); b.addColorStop(1, 'rgba(27,66,169,0)');
+  ctx.fillStyle = b; ctx.fillRect(0, 0, W, H);
+
+  const r = rng(4);
+  for (let i = 0; i < 30; i++) {
+    const rad = 210 + i * 46 + (r() - 0.5) * 10;
+    const major = i % 4 === 0;
+    ctx.beginPath(); ctx.arc(CX, CY, rad, 0, Math.PI * 2);
+    ctx.setLineDash(major ? [] : i % 2 ? [3, 13] : [22, 10]);
+    ctx.lineWidth = major ? 2.4 : 1.4;
+    ctx.strokeStyle = `rgba(33,161,228,${(major ? 0.5 : 0.3) * Math.exp(-i / 13)})`;
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // Filings: points riding the rings, a few brighter with a halo.
+  for (let i = 0; i < 70; i++) {
+    const ring = Math.floor(r() * 26), rad = 210 + ring * 46, a = r() * Math.PI * 2;
+    const x = CX + rad * Math.cos(a), y = CY + rad * Math.sin(a);
+    const big = r() < 0.12, alpha = Math.exp(-ring / 12);
+    if (big) {
+      const h = ctx.createRadialGradient(x, y, 0, x, y, 34);
+      h.addColorStop(0, `rgba(33,161,228,${0.45 * alpha})`); h.addColorStop(1, 'rgba(33,161,228,0)');
+      ctx.fillStyle = h; ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = big ? `rgba(244,243,251,${0.9 * alpha})` : `rgba(33,161,228,${0.7 * alpha})`;
+    ctx.beginPath(); ctx.arc(x, y, big ? 6 : 3.2, 0, Math.PI * 2); ctx.fill();
+  }
+  // Quiet lower third for the copy and the button.
+  const f = ctx.createLinearGradient(0, 0.58 * H, 0, 0.9 * H);
+  f.addColorStop(0, 'rgba(11,9,24,0)'); f.addColorStop(1, 'rgba(11,9,24,0.9)');
+  ctx.fillStyle = f; ctx.fillRect(0, 0.58 * H, W, 0.42 * H);
+  return cv;
+}
+
+async function save(name, cv) {
+  const data = cv.toDataURL('image/jpeg', 0.9);
+  await fetch('/save', { method: 'POST', body: JSON.stringify({ name, data }) });
+}
+
+(async () => {
+  const log = document.getElementById('log');
+  const only = new URLSearchParams(location.search).get('only');
+  const jobs = [['pond', pond], ['crossing', crossing], ['light', light], ['tide', tide]].filter(([n]) => !only || only.split(',').includes(n));
+  for (const [name, fn] of jobs) {
+    log.textContent = `rendering ${name}…`;
+    await new Promise((r) => setTimeout(r, 20));
+    const cv = fn();
+    document.getElementById('out').appendChild(cv);
+    await save(`ripple-onboarding-${name}.jpg`, cv);
+  }
+  log.textContent = 'done';
+  window.__done = true;
+})();
+</script>

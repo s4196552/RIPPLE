@@ -120,6 +120,21 @@ export function parseFilingDay(value: string | null | undefined): number | null 
 }
 
 /**
+ * Whether any listed filing could make a card newer than `since`.
+ *
+ * A card is dated by its trade (`normalizeForm4`), and a trade is never after
+ * the day it was filed, so a filing from on or before `since` can only make a
+ * card the page then drops. Polls mostly find nothing new; this lets them skip
+ * downloading filings, each of which waits in the SEC queue. When something is
+ * new, everything is still read, since pairing a new sell needs the older
+ * buys. A date that will not parse counts as new.
+ */
+export function anyFiledAfter(refs: readonly { filingDate: string }[], since: number | undefined): boolean {
+  if (since === undefined) return true;
+  return refs.some((ref) => (parseFilingDay(ref.filingDate) ?? Infinity) > since);
+}
+
+/**
  * Collapse a filing into its most meaningful transaction.
  *
  * A single Form 4 often reports several lines — an option exercise plus the

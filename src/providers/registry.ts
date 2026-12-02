@@ -1,6 +1,7 @@
 import { CongressProvider } from './congress/CongressProvider';
 import { FundsProvider } from './funds/FundsProvider';
 import { InsiderProvider } from './insider/InsiderProvider';
+import { OfficialsProvider } from './officials/OfficialsProvider';
 import { PolicyProvider } from './policy/PolicyProvider';
 import { StocksProvider } from './stocks/StocksProvider';
 import type { Provider, SourceDescriptor, SourceId } from './types';
@@ -21,6 +22,7 @@ import type { Provider, SourceDescriptor, SourceId } from './types';
  */
 export const PROVIDERS = {
   congress: CongressProvider,
+  officials: OfficialsProvider,
   insider: InsiderProvider,
   policy: PolicyProvider,
   stocks: StocksProvider,

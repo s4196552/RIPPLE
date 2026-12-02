@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import {
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -17,6 +18,7 @@ import {
   serializeBackup,
   type BackupSubject,
 } from '@/lib/backup';
+import { useProfile } from '@/store/profile';
 import { useWatchlist } from '@/store/watchlist';
 import { makeStyles, useTheme } from '@/ui/ThemeProvider';
 import { radius, space, type } from '@/ui/theme';
@@ -39,6 +41,7 @@ export default function BackupScreen() {
 
   const subjects = useWatchlist((s) => s.subjects);
   const restore = useWatchlist((s) => s.restore);
+  const setLastBackupAt = useProfile((s) => s.setLastBackupAt);
 
   const [pasted, setPasted] = useState('');
   const [result, setResult] = useState<{ tone: 'up' | 'down'; message: string } | null>(null);
@@ -53,11 +56,23 @@ export default function BackupScreen() {
 
   const onShare = async () => {
     try {
-      await Share.share(
+      const shared = await Share.share(
         Platform.OS === 'ios'
           ? { message: backupText }
           : { message: backupText, title: 'Ripple watchlist backup' },
       );
+      // Remembered for the Profile tab. A dismissed sheet is not a backup.
+      if (shared.action !== Share.sharedAction) return;
+      if (Platform.OS === 'android') {
+        // Android reports every sheet as shared, dismissed or not, so the
+        // person who saw it says whether the text went anywhere.
+        Alert.alert('Did you save the backup?', 'Android doesn’t tell Ripple whether the text was sent.', [
+          { text: 'Not yet', style: 'cancel' },
+          { text: 'Yes, saved', onPress: () => setLastBackupAt(Date.now()) },
+        ]);
+        return;
+      }
+      setLastBackupAt(Date.now());
     } catch {
       // The user dismissing the sheet throws on some platforms. Nothing failed.
     }

@@ -207,11 +207,15 @@ export function concentration(positions: readonly { weight: number }[]): {
   };
 }
 
-/** The concentration in a few plain words. */
+/**
+ * The concentration in a few plain words — words anyone would use, not the
+ * industry's ("a conviction book"), since the HHI behind them is shown only
+ * on request.
+ */
 export function concentrationVerdict(hhi: number): string {
-  if (hhi >= 1000) return 'A conviction book';
-  if (hhi >= 400) return 'A concentrated book';
-  if (hhi >= 100) return 'A typical hedge-fund spread';
+  if (hhi >= 1000) return 'Highly concentrated';
+  if (hhi >= 400) return 'Concentrated';
+  if (hhi >= 100) return 'Spread like most hedge funds';
   return 'Spread like an index fund';
 }
 

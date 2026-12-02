@@ -10,6 +10,7 @@ import { makeStyles, useTheme } from '@/ui/ThemeProvider';
 import { space, type } from '@/ui/theme';
 import { openLink } from '@/lib/feedback';
 import { useTabBarSpace } from '@/ui/components/FloatingTabBar';
+import { useHideTabBarOnScroll } from '@/ui/tabBarVisibility';
 
 /**
  * The feed, laid on a time axis instead of stacked vertically.
@@ -23,6 +24,8 @@ export default function TimelineScreen() {
   const styles = useStyles();
   // Room for the last row to scroll clear of the floating tab bar.
   const tabSpace = useTabBarSpace();
+  // The bar slides away while this list is read.
+  const barScroll = useHideTabBarOnScroll();
   const router = useRouter();
 
   const signals = useFeed((s) => s.signals);
@@ -66,7 +69,7 @@ export default function TimelineScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: tabSpace }]}>
+    <ScrollView {...barScroll} style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: tabSpace }]}>
       <SignalTimeline signals={shown} onOpen={openSignal} />
       {lastUpdated ? (
         <Text style={styles.updated}>Updated {relativeTime(lastUpdated)} ago</Text>

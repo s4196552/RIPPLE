@@ -14,3 +14,12 @@ export function cleanAvatarUri(persisted: unknown): string | null {
   if (typeof uri !== 'string') return null;
   return /^(file:|data:image\/(jpeg|png|webp);base64,)/.test(uri) ? uri : null;
 }
+
+/**
+ * A stored "last backed up" time, or null when there is none or it is not a
+ * plausible moment (missing, not a number, or in the future).
+ */
+export function cleanBackupAt(persisted: unknown, now: number = Date.now()): number | null {
+  const at = (persisted as { lastBackupAt?: unknown } | null)?.lastBackupAt;
+  return typeof at === 'number' && Number.isFinite(at) && at > 0 && at <= now ? at : null;
+}

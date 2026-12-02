@@ -4,6 +4,7 @@ import {
   TRANSACTION_CODES,
   describeRole,
   normalizeForm4,
+  anyFiledAfter,
   parseFilingDay,
   parseForm4,
   principalTransaction,
@@ -178,6 +179,28 @@ describe('parseFilingDay', () => {
   it('returns null rather than NaN for junk', () => {
     assert.equal(parseFilingDay('nope'), null);
     assert.equal(parseFilingDay(null), null);
+  });
+});
+
+describe('anyFiledAfter', () => {
+  const since = Date.UTC(2026, 10, 20);
+
+  it('reads everything when there is no cut-off (a refresh, not a poll)', () => {
+    assert.equal(anyFiledAfter([{ filingDate: '2026-01-01' }], undefined), true);
+  });
+
+  it('skips a poll where every filing is from on or before the newest card', () => {
+    // A card from a filing on the 20th is dated the 20th at the latest.
+    assert.equal(anyFiledAfter([{ filingDate: '2026-11-20' }, { filingDate: '2026-11-03' }], since), false);
+    assert.equal(anyFiledAfter([], since), false);
+  });
+
+  it('reads when one filing is newer', () => {
+    assert.equal(anyFiledAfter([{ filingDate: '2026-11-03' }, { filingDate: '2026-11-21' }], since), true);
+  });
+
+  it('treats a date it cannot read as new, rather than missing a filing', () => {
+    assert.equal(anyFiledAfter([{ filingDate: '' }], since), true);
   });
 });
 

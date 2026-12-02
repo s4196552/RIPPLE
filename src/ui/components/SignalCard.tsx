@@ -6,9 +6,11 @@ import { relativeTime, spokenTime } from '@/lib/time';
 import { glyph } from '../icons';
 import { makeStyles, useTheme } from '../ThemeProvider';
 import { font, radius, space, type } from '../theme';
-import { subjectAvatar } from '../subjectAvatar';
+import { policyKicker } from '../policyCard';
+import { actorAvatar } from '../subjectAvatar';
 import { spokenLabel } from '../tone';
 import { Avatar } from './Avatar';
+import { CongressTradeLines, congressFooterBadges, hasCongressLines } from './CongressTradeLines';
 import { Glyph } from './Glyph';
 import { TonePill } from './TonePill';
 
@@ -32,7 +34,16 @@ export const SignalCard = memo(
     const styles = useStyles();
     const source = describe(signal.source);
     const [pressed, setPressed] = useState(false);
-    const hasFooter = Boolean(signal.accent || signal.badges?.length);
+    // A Congress trade draws its facts as lines, which already say the action,
+    // the amount and a late filing, so its footer keeps only the other badges
+    // and drops the amount pill.
+    const congress = hasCongressLines(signal);
+    // A policy card leads with the document's title; its type and number move
+    // up into the kicker, so the footer does not say them again.
+    const policy = signal.source === 'policy' ? policyKicker(signal.badges) : null;
+    const badges = congress ? congressFooterBadges(signal) : policy ? policy.rest : (signal.badges ?? []);
+    const accent = congress ? null : signal.accent;
+    const hasFooter = Boolean(accent || badges.length);
 
     // The avatar and the card body are siblings, never nested Pressables:
     // nesting renders a <button> inside a <button> on web, which is invalid
@@ -48,7 +59,7 @@ export const SignalCard = memo(
           accessibilityLabel={`View all signals from ${signal.actor.displayName}`}
         >
           <Avatar
-            {...subjectAvatar(signal.source, signal.actor.handle, signal.actor.avatarUrl)}
+            {...actorAvatar(signal.source, signal.actor.handle, signal.actor.avatarUrl)}
             name={signal.actor.displayName}
           />
         </Pressable>
@@ -76,31 +87,56 @@ export const SignalCard = memo(
           <View style={styles.source}>
             <Glyph glyph={glyph(source.icon)} size={13} color={c.textSubtle} />
             <Text style={styles.sourceText} numberOfLines={1}>
-              {source.label}
+              {policy?.kicker ?? source.label}
             </Text>
             <View style={styles.spacer} />
             <Text style={styles.time}>{relativeTime(signal.timestamp)}</Text>
           </View>
 
-          <Text style={styles.name} numberOfLines={2}>
-            {signal.actor.displayName}
-            {signal.actor.subtitle ? (
-              <Text style={styles.subtitle}>{`  ${signal.actor.subtitle}`}</Text>
-            ) : null}
-          </Text>
+          {congress ? (
+            // The member once: name, then seat and party on a line of their
+            // own. The sentence below used to say the name again.
+            <>
+              <Text style={styles.name} numberOfLines={1}>
+                {signal.actor.displayName}
+              </Text>
+              {signal.actor.subtitle ? (
+                <Text style={styles.subtitle} numberOfLines={1}>
+                  {signal.actor.subtitle}
+                </Text>
+              ) : null}
+              <CongressTradeLines signal={signal} />
+            </>
+          ) : policy ? (
+            <>
+              <Text style={styles.name}>{signal.text}</Text>
+              <Text style={styles.subtitle} numberOfLines={1}>
+                {[signal.actor.displayName, signal.actor.subtitle].filter(Boolean).join(' · ')}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.name} numberOfLines={2}>
+                {signal.actor.displayName}
+                {signal.actor.subtitle ? (
+                  <Text style={styles.subtitle}>{`  ${signal.actor.subtitle}`}</Text>
+                ) : null}
+              </Text>
 
-          <Text style={styles.text}>{signal.text}</Text>
+              <Text style={styles.text}>{signal.text}</Text>
+            </>
+          )}
 
           {hasFooter && (
             <View style={styles.footer}>
               <View style={styles.badges}>
-                {signal.badges?.map((badge) => (
+                {badges.map((badge) => (
                   <View key={badge} style={styles.badge}>
                     <Text style={styles.badgeText}>{badge}</Text>
                   </View>
                 ))}
               </View>
-              {signal.accent && <TonePill tone={signal.accent.tone} label={signal.accent.label} />}
+              {accent && <TonePill tone={accent.tone} label={accent.label} />}
             </View>
           )}
         </Pressable>
@@ -119,12 +155,24 @@ export const SignalCard = memo(
       a.id === b.id &&
       a.timestamp === b.timestamp &&
       a.text === b.text &&
+      // The handle too: the avatar's press opens the actor, and two
+      // subjects can send the same card under the same name.
+      a.actor.handle === b.actor.handle &&
       a.actor.displayName === b.actor.displayName &&
       a.actor.subtitle === b.actor.subtitle &&
       a.actor.avatarUrl === b.actor.avatarUrl &&
       a.accent?.label === b.accent?.label &&
       a.accent?.tone === b.accent?.tone &&
       sameBadges(a.badges, b.badges) &&
+      // Congress lines draw the trade and the price reaction, and the
+      // reaction is filled in after the first render.
+      a.ticker === b.ticker &&
+      a.trade?.amountLabel === b.trade?.amountLabel &&
+      a.trade?.assetName === b.trade?.assetName &&
+      a.trade?.tradedAt === b.trade?.tradedAt &&
+      a.trade?.disclosedAt === b.trade?.disclosedAt &&
+      a.reaction?.changePct === b.reaction?.changePct &&
+      a.reaction?.excessPct === b.reaction?.excessPct &&
       prev.onPress === next.onPress &&
       prev.onPressActor === next.onPressActor
     );

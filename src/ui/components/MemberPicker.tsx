@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { isAbort } from '@/lib/http';
-import { getProvider } from '@/providers/registry';
+import { useGroupMembers } from '@/hooks/useGroupMembers';
 import type { SubjectResult } from '@/providers/types';
 import { subjectKey, useWatchlist } from '@/store/watchlist';
+import { subjectAvatar } from '../subjectAvatar';
 import { makeStyles, useTheme } from '../ThemeProvider';
 import { radius, space, tint, type } from '../theme';
 import { Avatar } from './Avatar';
@@ -25,26 +25,11 @@ const PREVIEW = 8;
 export function MemberPicker({ group }: { group: SubjectResult }) {
   const c = useTheme();
   const styles = useStyles();
-  const provider = getProvider(group.source);
   const subjects = useWatchlist((s) => s.subjects);
   const addMany = useWatchlist((s) => s.addMany);
 
-  const [members, setMembers] = useState<SubjectResult[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { members, failed } = useGroupMembers(group.source, group.handle);
   const [showAll, setShowAll] = useState(false);
-
-  useEffect(() => {
-    if (!provider.groupMembers) return;
-    const controller = new AbortController();
-    setFailed(false);
-    provider
-      .groupMembers(group.handle, controller.signal)
-      .then((list) => setMembers(list ?? []))
-      .catch((err) => {
-        if (!isAbort(err)) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [provider, group.handle]);
 
   const followed = new Set(subjects.map((s) => subjectKey(s.source, s.handle)));
   const isFollowing = (m: SubjectResult) => followed.has(subjectKey(m.source, m.handle));
@@ -81,9 +66,7 @@ export function MemberPicker({ group }: { group: SubjectResult }) {
 
       {members && members.length > 0 && (
         <View style={styles.head}>
-          <Text style={styles.headText}>
-            {members.length} member{members.length === 1 ? '' : 's'} with trade filings
-          </Text>
+          <Text style={styles.headText}>{countLine(group.source, members.length)}</Text>
           {unfollowed.length > 0 ? (
             <Pressable
               onPress={() => follow(unfollowed)}
@@ -113,7 +96,7 @@ export function MemberPicker({ group }: { group: SubjectResult }) {
         const following = isFollowing(m);
         return (
           <View key={m.handle} style={styles.member}>
-            <Avatar uri={m.avatarUrl} name={m.displayName} size={32} />
+            <Avatar {...subjectAvatar(m.source, m.handle, m.avatarUrl)} name={m.displayName} size={32} />
             <View style={styles.memberBody}>
               <Text style={styles.memberName} numberOfLines={1}>
                 {m.displayName}
@@ -157,6 +140,18 @@ export function MemberPicker({ group }: { group: SubjectResult }) {
       )}
     </View>
   );
+}
+
+/** What the members are, counted: Congress lists filers, a curated group may list companies. */
+function countLine(source: SubjectResult['source'], n: number): string {
+  switch (source) {
+    case 'insider':
+      return `${n} compan${n === 1 ? 'y' : 'ies'}`;
+    case 'officials':
+      return `${n} official${n === 1 ? '' : 's'}`;
+    default:
+      return `${n} member${n === 1 ? '' : 's'} with trade filings`;
+  }
 }
 
 const useStyles = makeStyles((c) => ({

@@ -3,7 +3,13 @@ import { describe, it } from 'node:test';
 import {
   ACCESSIBLE_PALETTES,
   CLASSIC_PALETTES,
+  FONT_CHOICES,
+  FONT_FAMILIES,
+  MIN_TEXT_SIZE,
   PALETTES,
+  applyFont,
+  currentFont,
+  font,
   SHARED_ACCENTS,
   paletteFor,
   tapSlop,
@@ -290,5 +296,46 @@ describe('tint', () => {
 
   it('accepts a hex without the leading hash', () => {
     assert.equal(tint('3FD68C', 0.5), 'rgba(63, 214, 140, 0.5)');
+  });
+});
+
+describe('applyFont', () => {
+  it('points every level at the chosen face, keeping figures in Plex Mono', () => {
+    applyFont('geist');
+    assert.equal(currentFont(), 'geist');
+    assert.equal(font.bold, 'Geist_700Bold');
+    assert.equal(type.title.fontFamily, 'Geist_700Bold');
+    assert.equal(type.body.fontFamily, 'Geist_400Regular');
+    assert.equal(type.mono.fontFamily, 'IBMPlexMono_600SemiBold');
+    applyFont('instrument');
+  });
+
+  it('never scales text below the 10pt floor', () => {
+    // The wider faces shrink by up to 4% so they set no wider than Instrument;
+    // `tag` is already at the floor and must stay there.
+    for (const choice of FONT_CHOICES) {
+      applyFont(choice);
+      for (const level of Object.values(type)) {
+        assert.ok(level.fontSize >= MIN_TEXT_SIZE, `${choice}: ${level.fontSize}`);
+      }
+    }
+    applyFont('instrument');
+  });
+
+  it('shrinks a wide face by its scale and restores the sizes on the way back', () => {
+    applyFont('space');
+    assert.equal(type.body.fontSize, Math.round(15 * FONT_FAMILIES.space.scale * 10) / 10);
+    assert.equal(type.body.lineHeight, 21, 'line heights stay, so rows keep their height');
+    assert.equal(type.mono.fontSize, 13, 'figures are not scaled');
+    applyFont('instrument');
+    assert.equal(type.body.fontSize, 15);
+    assert.equal(type.title.fontSize, 20);
+    assert.equal(type.body.fontFamily, 'InstrumentSans_400Regular');
+  });
+
+  it('only ever shrinks, so nothing that fits in Instrument Sans can overflow', () => {
+    for (const choice of FONT_CHOICES) {
+      assert.ok(FONT_FAMILIES[choice].scale <= 1, choice);
+    }
   });
 });

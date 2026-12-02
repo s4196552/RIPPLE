@@ -79,7 +79,7 @@ export default function SourcePickerScreen() {
                 {count > 0 ? <Text style={styles.count}>{count} following</Text> : null}
               </View>
               <Text style={styles.desc}>{copy.pick}</Text>
-              <Text style={styles.example}>{copy.example}</Text>
+              <Example text={copy.example} />
               {/* Only when it matters: an offline sample has to say so. */}
               {mode === 'mock' ? <ProvenanceTag mode={mode} /> : null}
             </View>
@@ -103,6 +103,30 @@ const MODE_SPOKEN: Record<ProviderMode, string> = {
   public: 'Live data, no key needed',
   mock: 'Offline sample data, not live',
 };
+
+/**
+ * A source's examples, `e.g. Republicans · Nancy Pelosi`. Each example keeps
+ * its words together, so a name never breaks across lines, and a ticker is set
+ * in mono like every other ticker.
+ */
+function Example({ text }: { text: string }) {
+  const styles = useStyles();
+  const lead = text.startsWith('e.g. ') ? 'e.g. ' : '';
+  const parts = text.slice(lead.length).split(' · ');
+  return (
+    <Text style={styles.example}>
+      {lead}
+      {parts.map((part, i) => (
+        <Text key={part}>
+          {i > 0 ? ' · ' : ''}
+          <Text style={/^[A-Z]{1,5}$/.test(part) ? styles.exampleTicker : undefined}>
+            {part.replace(/ /g, ' ')}
+          </Text>
+        </Text>
+      ))}
+    </Text>
+  );
+}
 
 const useStyles = makeStyles((c) => ({
   screen: {
@@ -187,12 +211,15 @@ const useStyles = makeStyles((c) => ({
     lineHeight: 19,
     color: c.textMuted,
   },
+  // The body face: mono is for figures (DESIGN.md), and its width broke
+  // names across lines. Only a ticker inside an example stays in mono.
   example: {
-    fontFamily: font.mono,
-    fontSize: 12,
-    lineHeight: 16,
+    ...type.caption,
     color: c.textSubtle,
     marginTop: 4,
+  },
+  exampleTicker: {
+    fontFamily: font.mono,
   },
   note: {
     ...type.caption,

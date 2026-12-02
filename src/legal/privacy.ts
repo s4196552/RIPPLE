@@ -106,6 +106,21 @@ export const PRIVACY_RECIPIENTS: Record<SourceId, DataRecipient[]> = {
       optional: true,
     },
   ],
+  officials: [
+    {
+      name: 'U.S. Office of Government Ethics',
+      host: 'extapps2.oge.gov',
+      receives: 'your IP address and the name of the official whose disclosures are requested',
+      policyUrl: 'https://www.oge.gov/web/OGE.nsf/privacy',
+    },
+    {
+      // Officials' disclosures are PDFs too, and open in the same viewer.
+      name: 'jsDelivr (PDF viewer, Android only)',
+      host: 'cdn.jsdelivr.net',
+      receives: 'your IP address when a disclosure is opened on Android, but not which one',
+      policyUrl: 'https://www.jsdelivr.com/terms/privacy-policy',
+    },
+  ],
   insider: [
     {
       name: 'U.S. Securities and Exchange Commission (EDGAR)',

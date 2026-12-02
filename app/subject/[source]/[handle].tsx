@@ -17,6 +17,7 @@ import { fillBuckets, monthSpans, shortDate, type ActivityBucket } from '@/lib/t
 import { describe, getProvider } from '@/providers/registry';
 import type { Signal, SocialLink, SourceId, SubjectProfile } from '@/providers/types';
 import { useFeed } from '@/store/feed';
+import { ownedBy } from '@/store/merge';
 import { rememberSignals } from '@/store/signalCache';
 import { useWatchlist } from '@/store/watchlist';
 import { ActivityChart } from '@/ui/components/ActivityChart';
@@ -67,9 +68,7 @@ export default function SubjectDetailScreen() {
   const feedSignals = useFeed((s) => s.signals);
   const known = useMemo(
     () =>
-      feedSignals.filter(
-        (s) => s.source === source && s.actor.handle.toLowerCase() === handle.toLowerCase(),
-      ),
+      feedSignals.filter((s) => ownedBy(s, source, handle)),
     [feedSignals, source, handle],
   );
   const signals = fetched && fetched.length > 0 ? fetched : known;
@@ -296,6 +295,7 @@ export default function SubjectDetailScreen() {
             style={({ pressed }) => [styles.outline, pressed && styles.pressed]}
             accessibilityRole="switch"
             accessibilityState={{ checked: watched.muted }}
+            aria-checked={watched.muted}
             accessibilityLabel={watched.muted ? `Unmute ${displayName}` : `Mute ${displayName}`}
           >
             <Ionicons

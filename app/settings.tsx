@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import * as Font from 'expo-font';
+import { useEffect, useState } from 'react';
 import {
   Alert,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -23,7 +25,9 @@ import { Segmented } from '@/ui/components/Segmented';
 import { SourceBadge } from '@/ui/components/SourceBadge';
 import { RippleLogo } from '@/ui/components/RippleLogo';
 import { makeStyles, useTheme } from '@/ui/ThemeProvider';
-import { font, radius, space, type } from '@/ui/theme';
+import { FONT_ASSETS } from '@/ui/fontAssets';
+import { FONT_CHOICES, FONT_FAMILIES, font, radius, space, type, type FontChoice } from '@/ui/theme';
+import { LIFT_PRESETS, presetForLift, type LiftPreset } from '@/ui/tabBarDock';
 
 /**
  * Settings — where the app accounts for itself.
@@ -45,6 +49,7 @@ export default function SettingsScreen() {
 
   const theme = usePreferences((s) => s.theme);
   const tones = usePreferences((s) => s.tones);
+  const fontChoice = usePreferences((s) => s.font);
   const haptics = usePreferences((s) => s.haptics);
   const dailyDigest = usePreferences((s) => s.dailyDigest);
   const setPreference = usePreferences((s) => s.set);
@@ -107,6 +112,8 @@ export default function SettingsScreen() {
           preview={<TonePreview />}
         />
 
+        <FontRow value={fontChoice} onChange={(v) => setPreference('font', v)} />
+
         <SwitchRow
           label="Group the feed by day"
           value={dailyDigest}
@@ -120,6 +127,8 @@ export default function SettingsScreen() {
           disabled={Platform.OS === 'web'}
           help={Platform.OS === 'web' ? 'Not available in a browser.' : undefined}
         />
+
+        <TabBarRow />
       </Section>
 
       <Section title="Sources">
@@ -285,6 +294,133 @@ function TonePreview() {
   );
 }
 
+/**
+ * The interface face: one row, set in the current face, that opens the
+ * chooser in a sheet. The six-card list used to sit inline and pushed every
+ * other setting a screen further down, for a choice most people make once.
+ *
+ * In the sheet each option is set in its own face, which is the point of the
+ * choice, and a sample at the top follows the pick, since the whole app
+ * switches the moment one is chosen. Only the semibold of each face is loaded
+ * for the names; `ThemeProvider` loads the rest of a face once it is picked.
+ */
+function FontRow({ value, onChange }: { value: FontChoice; onChange: (value: FontChoice) => void }) {
+  const c = useTheme();
+  const styles = useStyles();
+  const [open, setOpen] = useState(false);
+  const [, setPreviewsLoaded] = useState(false);
+  const current = FONT_FAMILIES[value];
+
+  useEffect(() => {
+    let live = true;
+    const names = Object.fromEntries(
+      FONT_CHOICES.map((choice) => {
+        const name = FONT_FAMILIES[choice].semibold;
+        return [name, FONT_ASSETS[choice][name]!];
+      }),
+    );
+    Font.loadAsync(names)
+      .then(() => live && setPreviewsLoaded(true))
+      // A preview that fails to load shows in the current face; the choice
+      // itself still works.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+        accessibilityRole="button"
+        accessibilityLabel={`Font, ${current.label}`}
+        accessibilityHint="Choose the face every screen is set in"
+      >
+        <Text style={styles.rowLabelStrong}>Font</Text>
+        <View style={styles.fontValue}>
+          <Text style={[styles.fontValueText, Font.isLoaded(current.semibold) && { fontFamily: current.semibold }]} numberOfLines={1}>
+            {current.label}
+          </Text>
+          <Ionicons name="chevron-forward" size={18} color={c.textSubtle} />
+        </View>
+      </Pressable>
+
+      <Modal transparent animationType="slide" visible={open} onRequestClose={() => setOpen(false)}>
+        <View style={styles.sheetRoot}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Close">
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: c.overlay }]} />
+          </Pressable>
+          <View style={styles.sheet} accessibilityViewIsModal>
+            <View style={styles.grabber} />
+            <Text style={styles.sheetTitle} accessibilityRole="header">
+              Font
+            </Text>
+            <Text style={styles.sample}>
+              Maria Elvira Salazar sold BRK.B, filed 13 of 45 days later.
+            </Text>
+            <ScrollView style={styles.sheetList} contentContainerStyle={styles.fontList}>
+              <View accessibilityRole="radiogroup" accessibilityLabel="Font" style={styles.fontList}>
+                {FONT_CHOICES.map((choice) => {
+                  const family = FONT_FAMILIES[choice];
+                  const selected = choice === value;
+                  return (
+                    <Pressable
+                      key={choice}
+                      onPress={() => {
+                        if (selected) return;
+                        tapFeedback();
+                        onChange(choice);
+                      }}
+                      style={({ pressed }) => [
+                        styles.fontOption,
+                        selected && styles.fontOptionOn,
+                        pressed && styles.rowPressed,
+                      ]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: selected }}
+                      aria-checked={selected}
+                      accessibilityLabel={family.label}
+                      accessibilityHint={family.note}
+                    >
+                      <View style={styles.fontText}>
+                        <Text
+                          style={[styles.fontName, Font.isLoaded(family.semibold) && { fontFamily: family.semibold }]}
+                          numberOfLines={1}
+                        >
+                          {family.label}
+                        </Text>
+                        <Text style={styles.help}>{family.note}</Text>
+                      </View>
+                      <Ionicons
+                        name={selected ? 'radio-button-on' : 'radio-button-off'}
+                        size={22}
+                        color={selected ? c.accent : c.textSubtle}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.help}>
+                Applies to every screen. Prices and tickers stay in IBM Plex Mono. Wider faces are set a
+                touch smaller so everything still fits.
+              </Text>
+            </ScrollView>
+            <Pressable
+              onPress={() => setOpen(false)}
+              style={({ pressed }) => [styles.sheetDone, pressed && styles.rowPressed]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.sheetDoneText}>Done</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
 function SwitchRow({
   label,
   value,
@@ -327,6 +463,40 @@ function SwitchRow({
       </View>
       {help ? <Text style={styles.help}>{help}</Text> : null}
     </View>
+  );
+}
+
+/**
+ * Where the tab bar sits.
+ *
+ * The bar can be held and dragged, but not everyone can drag: a screen
+ * reader, Voice Control or Switch Control cannot, so the same choice is a set
+ * of plain taps here (WCAG 2.5.7). A position placed by hand between the
+ * presets leaves none of them selected, and the copy says so.
+ */
+function TabBarRow() {
+  const lift = usePreferences((s) => s.tabBarLift);
+  const setPreference = usePreferences((s) => s.set);
+  const preset = presetForLift(lift);
+
+  return (
+    <ChoiceRow<LiftPreset | 'custom'>
+      label="Tab bar position"
+      value={preset ?? 'custom'}
+      onChange={(v) => {
+        if (v !== 'custom') setPreference('tabBarLift', LIFT_PRESETS[v]);
+      }}
+      options={[
+        { value: 'bottom', label: 'Bottom' },
+        { value: 'middle', label: 'Middle' },
+        { value: 'top', label: 'Top' },
+      ]}
+      help={
+        preset
+          ? 'Or hold the tab bar and drag it anywhere between.'
+          : 'Placed by hand. Pick a position, or hold the bar to move it again.'
+      }
+    />
   );
 }
 
@@ -475,6 +645,92 @@ const useStyles = makeStyles((c) => ({
   swatches: {
     flexDirection: 'row',
     gap: space.xs,
+  },
+  fontList: {
+    gap: space.xs,
+  },
+  fontValue: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    flexShrink: 1,
+  },
+  fontValueText: {
+    ...type.body,
+    color: c.textMuted,
+  },
+  sheetRoot: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    maxHeight: '85%',
+    backgroundColor: c.bg,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 10,
+    paddingHorizontal: space.lg,
+    paddingBottom: 32,
+    gap: space.md,
+  },
+  grabber: {
+    alignSelf: 'center',
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: c.border,
+  },
+  sheetTitle: {
+    ...type.title,
+    color: c.text,
+  },
+  // Set in the chosen face, like the rest of the app, so it changes as you pick.
+  sample: {
+    ...type.body,
+    color: c.text,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: c.surface,
+  },
+  sheetList: {
+    flexGrow: 0,
+  },
+  sheetDone: {
+    minHeight: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.accent,
+  },
+  sheetDoneText: {
+    ...type.label,
+    fontSize: 15,
+    color: c.onAccent,
+  },
+  fontOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 56,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  // Thicker, accent-coloured edge as well as the filled radio, so the
+  // selection does not rest on colour alone.
+  fontOptionOn: {
+    borderWidth: 2,
+    borderColor: c.accent,
+  },
+  fontText: {
+    flex: 1,
+    gap: 2,
+  },
+  fontName: {
+    ...type.heading,
+    color: c.text,
   },
   swatch: {
     width: 10,

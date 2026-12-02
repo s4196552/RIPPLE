@@ -9,7 +9,6 @@ import {
   Pressable,
   RefreshControl,
   SectionList,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -17,23 +16,26 @@ import { refreshFeed } from '@/hooks/useFeedSync';
 import { describe } from '@/providers/registry';
 import { isStarterFeed } from '@/store/defaults';
 import { dayHeadline, dayLabel, daySummary, groupByDay, type DigestDay } from '@/lib/digest';
+import { groupFilers, type FeedItem } from '@/lib/feedItems';
 import { relativeTime } from '@/lib/time';
 import type { Signal, SourceId } from '@/providers/types';
 import { countBySource, useFeed, visibleSignals } from '@/store/feed';
 import { useWatchlist } from '@/store/watchlist';
 import { EmptyState } from '@/ui/components/EmptyState';
-import { StarterNotice } from '@/ui/components/StarterNotice';
+import { FilerTradesCard } from '@/ui/components/FilerTradesCard';
 import { FilterChips } from '@/ui/components/FilterChips';
 import { SignalCard } from '@/ui/components/SignalCard';
 import { makeStyles, useTheme } from '@/ui/ThemeProvider';
-import { font, radius, shadow, space, tint, type } from '@/ui/theme';
+import { font, radius, shadow, space, tapSlop, type } from '@/ui/theme';
 import { openLink } from '@/lib/feedback';
 import { useTabBarSpace } from '@/ui/components/FloatingTabBar';
+import { useHideTabBarOnScroll } from '@/ui/tabBarVisibility';
 
 /** One day of the feed, in the shape `SectionList` wants. */
 interface DigestSection {
   day: DigestDay;
-  data: Signal[];
+  /** The day's cards: one per signal, or one per member with several trades. */
+  data: FeedItem[];
 }
 
 /**
@@ -48,6 +50,8 @@ export default function FeedScreen() {
   const styles = useStyles();
   // Room for the last row to scroll clear of the floating tab bar.
   const tabSpace = useTabBarSpace();
+  // The bar slides away while this list is read.
+  const barScroll = useHideTabBarOnScroll();
   const router = useRouter();
   // The sync itself is mounted by the tabs layout so every tab has data; this
   // screen only needs a handle for pull-to-refresh.
@@ -69,7 +73,7 @@ export default function FeedScreen() {
   const hydrated = useWatchlist((s) => s.hydrated) && useFeed((s) => s.hydrated);
 
   const [errorsDismissed, setErrorsDismissed] = useState(false);
-  const listRef = useRef<SectionList<Signal, DigestSection>>(null);
+  const listRef = useRef<SectionList<FeedItem, DigestSection>>(null);
 
   const shown = useMemo(
     () => visibleSignals(signals, hidden, subjects),
@@ -82,7 +86,7 @@ export default function FeedScreen() {
   // Grouping happens after filtering, so a day whose only signals are from a
   // hidden source disappears with them rather than leaving an empty header.
   const sections = useMemo<DigestSection[]>(
-    () => groupByDay(shown).map((day) => ({ day, data: day.signals })),
+    () => groupByDay(shown).map((day) => ({ day, data: groupFilers(day.signals) })),
     [shown],
   );
 
@@ -135,18 +139,30 @@ export default function FeedScreen() {
    * An empty watchlist used to mean an empty screen behind a button, which asks
    * a new user to take on faith that following something produces anything.
    * `useFeedSync` substitutes the starter set instead, so there are real
-   * filings here on a fresh install — and `StarterNotice` says so, because a
-   * starter feed is only defensible if it is labelled as one.
+   * filings here on a fresh install — and the line under the header says so,
+   * because a starter feed is only defensible if it is labelled as one. It is
+   * a line rather than a banner with its own Follow: the header's Follow is
+   * right above it, and the feed is what the first screen is for.
    */
   const starter = isStarterFeed(subjects);
   const showErrors = errors.length > 0 && !errorsDismissed;
 
   return (
     <View style={styles.container}>
-      {lastUpdated || subjects.length > 0 ? (
-        <Text style={styles.meta} accessibilityLiveRegion="polite">
+      {starter || lastUpdated || subjects.length > 0 ? (
+        <Text
+          style={styles.meta}
+          numberOfLines={2}
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={
+            starter
+              ? `Starter feed: sample subjects from each public source, not a watchlist of your own.${lastUpdated ? ` Updated ${relativeTime(lastUpdated)} ago.` : ''}`
+              : undefined
+          }
+        >
           {[
-            lastUpdated ? `Updated ${relativeTime(lastUpdated)} ago` : null,
+            starter ? 'Starter feed: a sample from each source' : null,
+            lastUpdated ? `${starter ? 'updated' : 'Updated'} ${relativeTime(lastUpdated)} ago` : null,
             starter ? null : `${subjects.length} follow${subjects.length === 1 ? '' : 's'}`,
           ]
             .filter(Boolean)
@@ -154,31 +170,36 @@ export default function FeedScreen() {
         </Text>
       ) : null}
 
-      {starter && <StarterNotice onPress={() => router.push('/add')} />}
-
       <FilterChips hidden={hidden} onChange={setHiddenSources} counts={counts} />
 
+      {/* A quiet line, not a banner: it says what failed and offers the one
+          useful thing to do, and goes away with the failure. */}
       {showErrors && (
-        <Pressable
-          style={styles.errorBar}
-          onPress={() => setErrorsDismissed(true)}
-          accessibilityRole="button"
-          accessibilityLabel={
-            errors.length === 1
-              ? `Couldn't refresh ${errors[0]!.handle}. Showing saved signals. Double tap to dismiss.`
-              : `Couldn't refresh ${errors.length} subjects. Showing saved signals. Double tap to dismiss.`
-          }
-          accessibilityLiveRegion="polite"
-        >
-          <Ionicons name="warning-outline" size={14} color={c.warning} />
-          <Text style={styles.errorText} numberOfLines={2}>
+        <View style={styles.errorLine} accessibilityLiveRegion="polite">
+          <Ionicons name="warning-outline" size={13} color={c.warning} />
+          <Text style={styles.errorText} numberOfLines={1}>
             {errors.length === 1
               ? `Couldn't refresh ${errors[0]!.handle}`
-              : `Couldn't refresh ${errors.length} subjects`}
-            {' — showing what we have.'}
+              : `Couldn't refresh ${errors.length} follows`}
+            {' · showing saved'}
           </Text>
-          <Ionicons name="close" size={14} color={c.textMuted} />
-        </Pressable>
+          <Pressable
+            onPress={() => void refresh()}
+            hitSlop={tapSlop(24)}
+            accessibilityRole="button"
+            accessibilityLabel={errors.length === 1 ? `Retry ${errors[0]!.handle}` : `Retry ${errors.length} follows`}
+          >
+            <Text style={styles.errorAction}>Retry</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setErrorsDismissed(true)}
+            hitSlop={tapSlop(24)}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss"
+          >
+            <Ionicons name="close" size={14} color={c.textSubtle} />
+          </Pressable>
+        </View>
       )}
 
       {/* The list and its floating overlays share a stacking context so the
@@ -192,12 +213,17 @@ export default function FeedScreen() {
           </View>
         ) : (
           <SectionList
+            {...barScroll}
             ref={listRef}
             sections={sections}
-            keyExtractor={(signal) => signal.id}
-            renderItem={({ item }) => (
-              <SignalCard signal={item} onPress={openSignal} onPressActor={openActor} />
-            )}
+            keyExtractor={(item) => item.key}
+            renderItem={({ item }) =>
+              item.kind === 'filer' ? (
+                <FilerTradesCard signals={item.signals} onPress={openSignal} onPressActor={openActor} />
+              ) : (
+                <SignalCard signal={item.signal} onPress={openSignal} onPressActor={openActor} />
+              )
+            }
             renderSectionHeader={({ section }) => <DigestHeader day={section.day} />}
             // A sticky header would cover the card it belongs to on a short day.
             stickySectionHeadersEnabled={false}
@@ -356,22 +382,23 @@ const useStyles = makeStyles((c) => ({
     ...type.caption,
     color: c.textMuted,
   },
-  errorBar: {
+  errorLine: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
     paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    // From the palette, so it follows the theme — this was the dark warning
-    // hardcoded, and stayed a dark-mode amber on the light page.
-    backgroundColor: tint(c.warning, 0.1),
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
+    paddingBottom: space.xs,
   },
   errorText: {
     ...type.caption,
     color: c.textMuted,
     flex: 1,
+  },
+  errorAction: {
+    ...type.caption,
+    fontFamily: font.bold,
+    color: c.text,
+    textDecorationLine: 'underline',
   },
   newPill: {
     position: 'absolute',

@@ -30,6 +30,14 @@ export const FOLLOW_COPY: Record<
       'Stock trades members must disclose under the STOCK Act — filed as dollar ranges, up to 45 days after the trade.',
     after: 'New trade disclosures will appear in Signals as they are filed.',
   },
+  officials: {
+    pick: 'The President, his cabinet or another appointee.',
+    example: 'e.g. Donald Trump · Scott Bessent',
+    question: 'Which official?',
+    explain:
+      'Financial disclosures filed with the Office of Government Ethics, including the 278-T reports that list an official’s stock and bond trades.',
+    after: 'New disclosures will appear in Signals as OGE posts them.',
+  },
   insider: {
     pick: 'Form 4 filings for a company, by name or ticker.',
     example: 'e.g. Apple Inc. · NVDA',

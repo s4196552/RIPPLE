@@ -11,11 +11,23 @@ const DAY = 86_400_000;
 /** The STOCK Act's limit, in days, between a member's trade and its disclosure. */
 export const DISCLOSURE_LIMIT_DAYS = 45;
 
+/** Do not mistake a transaction-date sorting fallback for a disclosure date. */
+export function disclosureAt(signal: Signal): number | null {
+  const explicit = signal.trade?.disclosedAt;
+  if (explicit !== undefined) return explicit !== null && Number.isFinite(explicit) ? explicit : null;
+  // Older cached Congress trades only said "Disclosed N days later" when
+  // the provider knew both dates — "later." on time, "later — past the …
+  // deadline." when late. Otherwise their timestamp is ambiguous.
+  if (signal.source === 'congress' && signal.trade && !/Disclosed \d+ days? later\b/.test(signal.text)) return null;
+  return Number.isFinite(signal.timestamp) ? signal.timestamp : null;
+}
+
 /** Days from the trade to its disclosure, when the source gave both dates. */
 export function disclosureLag(signal: Signal): number | null {
   const traded = signal.trade?.tradedAt;
-  if (traded == null || !Number.isFinite(traded)) return null;
-  return Math.max(0, Math.round((signal.timestamp - traded) / DAY));
+  const disclosed = disclosureAt(signal);
+  if (traded == null || !Number.isFinite(traded) || disclosed === null) return null;
+  return Math.max(0, Math.round((disclosed - traded) / DAY));
 }
 
 /** Filed past the deadline — by the provider's badge, or by the dates. */
@@ -67,4 +79,35 @@ export function assetName(signal: Signal): string | null {
   // Congress trades carry the company in the sentence: "bought BE · Bloom Energy (…".
   const m = signal.text.match(/ · ([^(.]+?)(?: \(|\.| on )/);
   return m?.[1]?.trim() ?? null;
+}
+
+/**
+ * The company a trade was in, as filed. Older cached trades held only the
+ * ticker in `assetName`, so those fall back to reading it from the sentence.
+ */
+export function companyOf(signal: Signal): string | null {
+  const filed = signal.trade?.assetName?.trim();
+  const ticker = signal.ticker?.toUpperCase();
+  return filed && filed.toUpperCase() !== ticker ? filed : assetName(signal);
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * `22 Sep 2026`, read in UTC like `isoDate`: filings carry a calendar day,
+ * not a moment, so the reader's time zone must not move it.
+ */
+export function dayDate(at: number): string {
+  const d = new Date(at);
+  // Non-breaking spaces, so the date never splits across lines.
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** Whose account a congressional trade was in, when it was not the member's own. */
+export function accountLabel(signal: Signal): string | null {
+  // The sentence says it the one way the report codes it: "in a spouse’s account".
+  const m = signal.text.match(/ in a (spouse’s|joint|dependent child’s|related) account/);
+  if (!m) return null;
+  const who = m[1]!;
+  return `${who[0]!.toUpperCase()}${who.slice(1)} account`;
 }

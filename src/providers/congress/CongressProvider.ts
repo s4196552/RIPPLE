@@ -2,6 +2,8 @@ import { getJson, getText, isAbort, isAccessDenied } from '@/lib/http';
 import { district, personName, slug } from '@/lib/format';
 import { OPTIONS_BADGE, sameTicker } from '@/lib/ticker';
 import { loadSeries } from '@/providers/stocks/StocksProvider';
+import { newestPage } from '@/providers/page';
+import { curatedGroup, groupMatches } from '@/groups/curated';
 import type { Series } from '@/providers/stocks/events';
 import {
   computeExcessReaction,
@@ -534,13 +536,19 @@ export const CongressProvider: Provider<FilingRow> = {
     // Group scopes are offered before anything is typed, so "follow every
     // Republican" is a visible option rather than something you have to know to
     // search for. They cost no network, which is why they answer an empty term.
-    const groups: SubjectResult[] = CONGRESS_SCOPES.filter(
-      (s) =>
+    const groups: SubjectResult[] = CONGRESS_SCOPES.filter((s) => {
+      // A curated group matches the way it does in every source: by the start
+      // of a word of its name, from three letters, so "an" or "house" (both in
+      // its subtitle) do not bring it up.
+      const curated = curatedGroup('congress', s.handle);
+      if (curated) return groupMatches(curated, term);
+      return (
         !term ||
         s.label.toLowerCase().includes(term) ||
         s.subtitle.toLowerCase().includes(term) ||
-        s.handle.toLowerCase().includes(term),
-    ).map((s) => ({
+        s.handle.toLowerCase().includes(term)
+      );
+    }).map((s) => ({
       source: 'congress' as const,
       handle: s.handle,
       displayName: s.label,
@@ -645,7 +653,7 @@ export const CongressProvider: Provider<FilingRow> = {
           // with, which is exactly the point.
           annotateClusters(signals, picked, trades);
           await annotateTradeContext(signals, picked, trades, options.signal);
-          return finish(signals, options);
+          return newestPage(signals, options);
         }
       } catch (err) {
         if (isAbort(err)) throw err;
@@ -685,7 +693,7 @@ export const CongressProvider: Provider<FilingRow> = {
     if (tradeSignals.length > 0) {
       // Price only what this page will show: a party subject can have hundreds
       // of trades, and each distinct ticker is a price request.
-      const page = finish(tradeSignals, options);
+      const page = newestPage(tradeSignals, options);
       const onPage = new Set(page.map((s) => s.id));
       const pagePicked = picked.filter((p) => onPage.has(tradeSignalId(p.trade)));
       const pageSignals = pagePicked.map((p) => page.find((s) => s.id === tradeSignalId(p.trade))!);
@@ -694,7 +702,7 @@ export const CongressProvider: Provider<FilingRow> = {
       await annotateTradeContext(pageSignals, pagePicked, everyone, options.signal);
     }
 
-    return finish(
+    return newestPage(
       [...tradeSignals, ...filingSignals].filter((s) => s.timestamp > 0),
       options,
     );
@@ -960,13 +968,6 @@ function pickTrades(
   return trades
     .map((trade) => ({ trade, legislator: findByName(roster, trade.representative) }))
     .filter(({ legislator }) => scopeIncludes(scope, legislator));
-}
-
-/** Shared tail: apply `since`, sort newest first, apply `limit`. */
-function finish(signals: Signal[], options: GetSignalsOptions): Signal[] {
-  const since = options.since;
-  const filtered = since === undefined ? signals : signals.filter((s) => s.timestamp > since);
-  return filtered.sort((a, b) => b.timestamp - a.timestamp).slice(0, options.limit ?? 15);
 }
 
 function last(name: string): string {

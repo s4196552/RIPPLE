@@ -47,14 +47,32 @@ describe('sanitize', () => {
     const stored: Preferences = {
       theme: 'light',
       tones: 'accessible',
+      font: 'geist',
       haptics: false,
       refreshInterval: 30,
       startTab: 'trades',
       linkTarget: 'system',
       dailyDigest: false,
       onboarded: true,
+      tabBarLift: 0.4,
+      tabBarTipSeen: true,
     };
     assert.deepEqual(sanitize(stored), stored);
+  });
+
+  it('keeps the tab bar where it was dropped, and on screen', () => {
+    assert.equal(DEFAULT_PREFERENCES.tabBarLift, 0, 'The bar starts at the bottom');
+    assert.equal(sanitize({ tabBarLift: 0.25 }).tabBarLift, 0.25);
+    // Out of range still meant high or low; clamped, so the bar can never be
+    // placed somewhere it cannot be reached.
+    assert.equal(sanitize({ tabBarLift: 1.5 }).tabBarLift, 1);
+    assert.equal(sanitize({ tabBarLift: -3 }).tabBarLift, 0);
+  });
+
+  it('ignores a tab bar position that is not a number', () => {
+    for (const junk of ['0.5', null, true, Number.NaN, Number.POSITIVE_INFINITY, { y: 1 }]) {
+      assert.equal(sanitize({ tabBarLift: junk }).tabBarLift, undefined, String(junk));
+    }
   });
 
   it('shows the introduction to an install that predates it', () => {
@@ -73,6 +91,14 @@ describe('sanitize', () => {
     assert.equal(cleaned.refreshInterval, undefined);
     assert.equal(cleaned.startTab, undefined);
     assert.equal(cleaned.theme, undefined);
+  });
+
+  it('falls back to the default face for one this version does not ship', () => {
+    // A face removed in a later version, or a typo'd blob, must not leave the
+    // app pointing `font` at a family that was never loaded.
+    assert.equal(sanitize({ font: 'comic-sans' }).font, undefined);
+    assert.equal(sanitize({ font: 'space' }).font, 'space');
+    assert.equal(DEFAULT_PREFERENCES.font, 'instrument');
   });
 
   it('keeps the good keys from a partly invalid blob', () => {

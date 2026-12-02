@@ -5,7 +5,7 @@ import { getProvider } from '@/providers/registry';
 import type { Signal, SourceId } from '@/providers/types';
 import { isAbort } from '@/lib/http';
 import { derivedTickerSubjects, viaBadge, type DerivedSubject } from './derived';
-import { mergeSignals, pruneUnwatched, subjectKey } from './merge';
+import { mergeSignals, ownersOf, pruneUnwatched, subjectKey } from './merge';
 import type { WatchedSubject } from './watchlist';
 
 /**
@@ -105,9 +105,10 @@ export const useFeed = create<FeedState>()(
         const newestBySubject = new Map<string, number>();
         if (mode === 'poll') {
           for (const s of get().signals) {
-            const key = subjectKey(s.source, s.actor.handle);
-            const seen = newestBySubject.get(key) ?? 0;
-            if (s.timestamp > seen) newestBySubject.set(key, s.timestamp);
+            for (const key of ownersOf(s)) {
+              const seen = newestBySubject.get(key) ?? 0;
+              if (s.timestamp > seen) newestBySubject.set(key, s.timestamp);
+            }
           }
         }
 

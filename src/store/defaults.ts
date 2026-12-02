@@ -64,6 +64,9 @@ const BY_SOURCE: Record<SourceId, DefaultSubject[]> = {
       subtitle: 'Every disclosed trade, any party',
     },
   ],
+  // None: a new user's feed should not open on one administration's
+  // paperwork. The source is a deliberate follow.
+  officials: [],
   insider: [
     {
       source: 'insider',

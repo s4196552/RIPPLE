@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { CONGRESS_SCOPES, PARTY_TONE } from '../src/providers/congress/roster.ts';
 import { groupGlyph, subjectGlyph } from '../src/ui/groupGlyph.ts';
+import { MARKS } from '../src/ui/marks.ts';
 
 const GLYPHMAPS = 'node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/';
 const load = (file: string): Record<string, unknown> => JSON.parse(readFileSync(GLYPHMAPS + file, 'utf8'));
@@ -10,6 +11,7 @@ const MAPS = {
   ion: load('Ionicons.json'),
   mci: load('MaterialCommunityIcons.json'),
   fa6: load('FontAwesome6Free.json'),
+  mark: MARKS as Record<string, unknown>,
 };
 // FontAwesome6 is drawn with `solid`; a name that exists only in the regular
 // or brand styles would render as a blank box.

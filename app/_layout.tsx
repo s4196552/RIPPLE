@@ -58,20 +58,23 @@ export default function RootLayout() {
    * already waits on, and the placeholder is painted so the gap reads as the
    * app starting rather than as a blank frame.
    */
-  if (!hydrated || !(fontsLoaded || fontError)) {
-    // The same brand backdrop the introduction opens on, so a first launch
-    // reads as one continuous moment rather than a flash and then a screen.
-    return (
-      <BrandBackdrop glowAt={0.5}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <RippleLogo size={160} />
-        </View>
-      </BrandBackdrop>
-    );
-  }
+  // The same brand backdrop the introduction opens on, so a first launch
+  // reads as one continuous moment rather than a flash and then a screen.
+  const splash = (
+    <BrandBackdrop glowAt={0.5}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <RippleLogo size={160} />
+      </View>
+    </BrandBackdrop>
+  );
 
+  if (!hydrated || !(fontsLoaded || fontError)) return splash;
+
+  // Instrument Sans is loaded above, always: it is the fallback. Any other
+  // face chosen in Settings is loaded by the provider, which shows the splash
+  // a moment longer on a cold start rather than a frame in the wrong face.
   return (
-    <ThemeProvider>
+    <ThemeProvider fallback={splash}>
       <Chrome />
     </ThemeProvider>
   );

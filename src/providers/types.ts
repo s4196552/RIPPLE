@@ -12,7 +12,7 @@
  */
 
 /** Registered signal sources. Widen this union to add one. */
-export type SourceId = 'congress' | 'insider' | 'policy' | 'stocks' | 'funds';
+export type SourceId = 'congress' | 'officials' | 'insider' | 'policy' | 'stocks' | 'funds';
 
 /** How live a provider's data currently is. Surfaced in the UI as a tag. */
 export type ProviderMode =
@@ -74,6 +74,22 @@ export interface Signal {
   } | null;
   /** Short uppercase labels: `EXECUTIVE ORDER`, `LATE FILING`, `OPEN-MARKET BUY`. */
   badges?: string[];
+
+  /**
+   * Every watched subject this card was fetched for, as `subjectKey`s, when
+   * more than one fetched it — the same Form 4 arrives for $DJT and for a group
+   * that includes Trump Media. Set by the feed's merge, never by a provider;
+   * absent means just the subject `actor.handle` names. Keeping them all means
+   * muting or unfollowing one subject cannot take a card from the other.
+   */
+  owners?: string[];
+
+  /**
+   * Each owner's own actor, when `owners` is set — the card wears one of them
+   * as `actor`, and switches to another's if that subject is unfollowed. Set
+   * by the feed's merge, never by a provider.
+   */
+  faces?: Actor[];
 
   /**
    * Ids of earlier cards this one replaces — a congressional filing's "a
@@ -205,6 +221,8 @@ export interface TradeDetail {
    * the filing view both report.
    */
   tradedAt?: number | null;
+  /** Actual disclosure date; null means the source did not provide it. */
+  disclosedAt?: number | null;
 }
 
 export interface SignalReaction {
