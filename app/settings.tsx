@@ -456,7 +456,8 @@ function SwitchRow({
           // Material teal unless told otherwise. Not in RN's types.
           {...({ activeThumbColor: '#FFFFFF' } as object)}
           ios_backgroundColor={c.surfaceAlt}
-          accessibilityRole="switch"
+          // No accessibilityRole: Switch is already a switch on native, and on
+          // web the prop lands on the wrapper div as a second, unlabeled switch.
           accessibilityLabel={label}
           accessibilityState={{ checked: value, disabled }}
         />
