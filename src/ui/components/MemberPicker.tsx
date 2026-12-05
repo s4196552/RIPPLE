@@ -71,6 +71,7 @@ export function MemberPicker({ group }: { group: SubjectResult }) {
             <Pressable
               onPress={() => follow(unfollowed)}
               style={({ pressed }) => [styles.followAll, pressed && styles.pressed]}
+              hitSlop={{ top: 6, bottom: 6 }}
               accessibilityRole="button"
               accessibilityLabel={
                 unfollowed.length === members.length
@@ -78,14 +79,14 @@ export function MemberPicker({ group }: { group: SubjectResult }) {
                   : `Follow the other ${unfollowed.length} ${group.displayName} members`
               }
             >
-              <Ionicons name="add" size={16} color={c.onAccent} />
+              <Ionicons name="add" size={14} color={c.onAccent} />
               <Text style={styles.followAllText}>
                 {unfollowed.length === members.length ? 'Follow all' : `Follow ${unfollowed.length} more`}
               </Text>
             </Pressable>
           ) : (
             <View style={styles.allDone} accessible accessibilityLabel={`Following every ${group.displayName} member`}>
-              <Ionicons name="checkmark" size={16} color={c.accent} />
+              <Ionicons name="checkmark" size={14} color={c.accent} />
               <Text style={styles.memberFollowText}>Following all</Text>
             </View>
           )}
@@ -109,17 +110,18 @@ export function MemberPicker({ group }: { group: SubjectResult }) {
             </View>
             {following ? (
               <View style={styles.memberFollowing} accessible accessibilityLabel={`Following ${m.displayName}`}>
-                <Ionicons name="checkmark" size={14} color={c.accent} />
+                <Ionicons name="checkmark" size={12} color={c.accent} />
                 <Text style={styles.memberFollowText}>Following</Text>
               </View>
             ) : (
               <Pressable
                 onPress={() => follow([m])}
                 style={({ pressed }) => [styles.memberFollow, pressed && styles.pressed]}
+                hitSlop={{ top: 6, bottom: 6 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Follow ${m.displayName}${m.subtitle ? `, ${m.subtitle}` : ''}`}
               >
-                <Ionicons name="add" size={14} color={c.accent} />
+                <Ionicons name="add" size={12} color={c.accent} />
                 <Text style={styles.memberFollowText}>Follow</Text>
               </Pressable>
             )}
@@ -189,27 +191,27 @@ const useStyles = makeStyles((c) => ({
     color: c.textMuted,
     paddingVertical: space.sm,
   },
+  // Follow pills are drawn 32 tall; hitSlop keeps the tap area at 44.
   followAll: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 22,
+    minHeight: 32,
+    paddingHorizontal: space.md,
+    borderRadius: 16,
     backgroundColor: c.accent,
   },
   followAllText: {
     ...type.label,
-    fontSize: 14,
     color: c.onAccent,
   },
   allDone: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 22,
+    minHeight: 32,
+    paddingHorizontal: space.md,
+    borderRadius: 16,
     backgroundColor: tint(c.accent, 0.16),
   },
   member: {
@@ -239,9 +241,9 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    minHeight: 44,
-    paddingHorizontal: space.md,
-    borderRadius: 22,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    borderRadius: 16,
     borderWidth: 1.5,
     borderColor: c.accent,
   },
@@ -249,13 +251,15 @@ const useStyles = makeStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    minHeight: 44,
-    paddingHorizontal: space.md,
-    borderRadius: 22,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    borderRadius: 16,
     backgroundColor: tint(c.accent, 0.16),
   },
   memberFollowText: {
     ...type.label,
+    fontSize: 12,
+    lineHeight: 16,
     color: c.text,
   },
   pressed: {

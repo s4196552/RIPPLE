@@ -321,12 +321,13 @@ export default function SearchScreen() {
                     accessible
                     accessibilityLabel={`Following ${item.displayName}`}
                   >
-                    <Ionicons name="checkmark" size={20} color={c.accent} />
+                    <Ionicons name="checkmark" size={16} color={c.accent} />
                   </View>
                 ) : (
                   <Pressable
                     onPress={() => onFollow(item)}
                     style={({ pressed }) => [styles.followRound, styles.followOutline, pressed && styles.pressed]}
+                    hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={
                       curatedOf
@@ -334,7 +335,7 @@ export default function SearchScreen() {
                         : `Follow ${item.displayName}${item.subtitle ? `, ${item.subtitle}` : ''}`
                     }
                   >
-                    <Ionicons name="add" size={22} color={c.accent} />
+                    <Ionicons name="add" size={18} color={c.accent} />
                   </Pressable>
                 )}
               </View>
@@ -622,10 +623,11 @@ const useStyles = makeStyles((c) => ({
     ...type.micro,
     color: c.textMuted,
   },
+  // Drawn 32 across; hitSlop keeps the tap area at 44.
   followRound: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
