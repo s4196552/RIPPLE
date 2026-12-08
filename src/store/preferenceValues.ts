@@ -7,7 +7,7 @@
  */
 
 /** What the user picked, which is not the same as the theme being rendered. */
-export type ThemePreference = 'system' | 'dark' | 'black' | 'light';
+export type ThemePreference = 'system' | 'dark' | 'light';
 
 /**
  * Which colour pair carries direction.
@@ -37,7 +37,7 @@ export type LinkTarget = 'in-app' | 'system';
 export interface Preferences {
   theme: ThemePreference;
   /**
-   * Teal/orange (colour-vision-safe, the default) or green/red.
+   * Green/orange-red (colour-vision-safe, the default) or green/red.
    *
    * Orthogonal to `theme` on purpose: someone can want White and green/red,
    * or any other combination.
@@ -74,12 +74,11 @@ export interface Preferences {
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  // 'system' rather than 'dark': the app was dark-only for its whole life, so
-  // defaulting to the device setting is the only choice that does not override
-  // something the user already told their phone.
-  theme: 'system',
-  // Teal/orange by default: it is the redesign's pair, shared by all three
-  // modes, and it stays readable with red-green colour blindness. Green/red is
+  // Dark: Signal Orange is designed dark-first, on true black. Light and
+  // 'follow the phone' are one tap away in Settings.
+  theme: 'dark',
+  // Green/orange-red by default: it is the theme's own pair, and it stays
+  // readable with red-green colour blindness. Green/red is
   // one tap away in Settings for anyone who wants the convention.
   tones: 'accessible',
   font: 'instrument',
@@ -98,7 +97,7 @@ export function pollIntervalMs(interval: RefreshInterval): number | null {
   return interval === 'off' ? null : interval * 60_000;
 }
 
-const THEMES: ThemePreference[] = ['system', 'dark', 'black', 'light'];
+const THEMES: ThemePreference[] = ['system', 'dark', 'light'];
 const TONES: TonePreference[] = ['classic', 'accessible'];
 const FONTS: FontPreference[] = ['instrument', 'plex', 'public', 'geist', 'schibsted', 'space'];
 const INTERVALS: RefreshInterval[] = [5, 10, 30, 'off'];
@@ -118,6 +117,8 @@ export function sanitize(stored: unknown): Partial<Preferences> {
   const clean: Partial<Preferences> = {};
 
   if (THEMES.includes(raw.theme as ThemePreference)) clean.theme = raw.theme as ThemePreference;
+  // True black was its own mode before Signal Orange; Dark is true black now.
+  else if (raw.theme === 'black') clean.theme = 'dark';
   if (TONES.includes(raw.tones as TonePreference)) clean.tones = raw.tones as TonePreference;
   if (FONTS.includes(raw.font as FontPreference)) clean.font = raw.font as FontPreference;
   if (typeof raw.haptics === 'boolean') clean.haptics = raw.haptics;

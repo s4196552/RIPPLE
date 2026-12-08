@@ -86,14 +86,11 @@ export default function SettingsScreen() {
           value={theme}
           onChange={(v) => setPreference('theme', v)}
           options={[
+            { value: 'dark', label: 'Dark' },
+            { value: 'light', label: 'Light' },
             { value: 'system', label: 'System' },
-            // Short labels so all four fit one row on a phone; the full names
-            // are what a screen reader hears.
-            { value: 'dark', label: 'Blue', spoken: 'Dark blue' },
-            { value: 'black', label: 'Black', spoken: 'True black' },
-            { value: 'light', label: 'White' },
           ]}
-          help="System follows your phone between Dark blue and White. The accent colours are the same in every mode."
+          help="Signal Orange. Dark is true black and the default; System follows your phone between Dark and Light."
         />
 
         <ChoiceRow
@@ -102,7 +99,7 @@ export default function SettingsScreen() {
           onChange={(v) => setPreference('tones', v)}
           options={[
             { value: 'classic', label: 'Green / red' },
-            { value: 'accessible', label: 'Teal / orange' },
+            { value: 'accessible', label: 'Green / orange' },
           ]}
           help={
             tones === 'accessible'
@@ -278,7 +275,7 @@ function ChoiceRow<T extends string>({
 /**
  * Live swatches for the current tone pair.
  *
- * The words "teal" and "orange" mean nothing next to the actual colours, and
+ * The words "green" and "orange" mean nothing next to the actual colours, and
  * this is the one setting whose whole point is what it looks like. Marked
  * decorative: the choice is already announced by the radio it sits beside.
  */

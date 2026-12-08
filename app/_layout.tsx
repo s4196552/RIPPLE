@@ -51,7 +51,7 @@ export default function RootLayout() {
   /*
    * Nothing renders until the theme preference is back from disk.
    *
-   * Preferences rehydrate asynchronously, and the default is 'system'. Without
+   * Preferences rehydrate asynchronously, and the default is 'dark'. Without
    * this gate, someone who explicitly chose light would get a dark flash on
    * every cold start while the stored value loaded — the app briefly overriding
    * a choice they made. It is one AsyncStorage read, the same gate the feed

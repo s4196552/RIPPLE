@@ -20,9 +20,8 @@ import { FONT_FAMILIES, font, radius, space, tint, type } from '@/ui/theme';
 /** The theme names as Settings shows them. */
 const THEME_LABEL: Record<ThemePreference, string> = {
   system: 'System',
-  dark: 'Blue',
-  black: 'Black',
-  light: 'White',
+  dark: 'Dark',
+  light: 'Light',
 };
 
 /**

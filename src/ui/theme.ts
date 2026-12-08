@@ -1,27 +1,21 @@
 /**
- * Design tokens — the "Tide Table" redesign.
+ * Design tokens — the "Signal Orange" theme.
  *
- * Quiet, dense chrome: neutral surfaces, ink in three steps, and colour kept
- * for meaning — the accent for things you can press, teal and orange for
+ * Quiet, dense chrome: neutral greys, ink in three steps, and colour kept for
+ * meaning — orange for things you can press, green and orange-red for
  * direction, amber for warnings. Sources are told apart by icon and name, not
  * by colour.
  *
- * ── Three modes, one set of accents ─────────────────────────────────────────
- * The app has three palettes — Dark blue, True black and White — and they
- * share the SAME accents. Only the neutrals (backgrounds, cards, ink, rules)
- * change with the mode, so a buy chip or the Follow button is the same colour
- * wherever someone meets it.
+ * ── Two modes, Dark by default ──────────────────────────────────────────────
+ * Dark is true black (it doubles as the OLED mode) and is what a new install
+ * opens in. Light is plain white. Unlike the Tide Table theme before it, each
+ * mode tunes its own accents: the orange that glows on black is too light to
+ * carry black text on white, so Light uses a deeper one.
  *
- * One colour cannot be dark enough for a white card and light enough for a
- * navy one at the same time, so the shared accents sit at a middle lightness
- * (relative luminance ≈0.22). What that buys and what it costs, measured:
- *
- *   accent / up / down / warning against every bg, surface and surfaceAlt in
- *   all three modes ≥ 3:1     → clears WCAG 3:1 for icons, fills, borders and
- *                                large text everywhere.
- *   `onAccent` (#050C18) on any of them ≥ 4.9:1 → AA for small text.
- *   Small text drawn IN an accent colour: 3.6–5.3:1 → NOT AA on White or on
- *                                a Dark blue card.
+ * Every accent clears 3:1 against every bg, surface and surfaceAlt in its own
+ * mode (icons, fills, borders, large text), and `onAccent` on any accent
+ * clears AA for small text. Small text drawn IN an accent colour does not
+ * clear AA on White.
  *
  * Hence the house rule: small text never sits in an accent colour. A toned
  * value goes in a solid pill (`TonePill`: tone fill, `onAccent` text), a
@@ -42,7 +36,7 @@
 
 /**
  * Every colour role in the app. Every palette must define all of them, so a
- * token added for one mode cannot be forgotten in the others.
+ * token added for one mode cannot be forgotten in the other.
  */
 export interface Palette {
   /** App background. */
@@ -64,7 +58,7 @@ export interface Palette {
   /** Decorative chrome only — separators, inactive glyphs. Fails AA for text. */
   textFaint: string;
 
-  /** Shared across all three modes — see the header. Shapes, not words. */
+  /** Tuned per mode — see the header. Shapes, not words. */
   accent: string;
   up: string;
   down: string;
@@ -81,100 +75,76 @@ export interface Palette {
 }
 
 /**
- * The accents every mode shares.
- *
- * `up` and `down` here are the design's teal and orange — the pair that stays
- * apart under red-green colour blindness. `CLASSIC_TONES` swaps in green/red.
- */
-export const SHARED_ACCENTS = {
-  accent: '#3E78FF',
-  up: '#009179',
-  down: '#DF5200',
-  warning: '#AA7700',
-  onAccent: '#050C18',
-} as const;
-
-/**
- * Dark blue. Contrast against `bg` (#0A1222):
- *   text 16.1:1 · textMuted 10.4:1 · textSubtle 7.2:1
- *   textFaint 3.5:1 — BELOW AA, decorative only.
+ * Signal Orange · Dark — true black, and the default. Contrast against `bg`
+ * (#000000):
+ *   text 21.0:1 · textMuted 11.4:1 · textSubtle 6.2:1
+ *   textFaint 3.1:1 — BELOW AA, decorative only.
  */
 export const darkPalette: Palette = {
-  bg: '#0A1222',
-  surface: '#111C33',
-  surfaceAlt: '#1B2844',
-  raised: '#2A3A62',
-  border: '#2A3858',
-  borderStrong: '#4A5B80',
-
-  text: '#E8EEF9',
-  textMuted: '#B6C2D9',
-  textSubtle: '#93A1BC',
-  textFaint: '#5A6A8C',
-
-  ...SHARED_ACCENTS,
-  logoPlate: '#F5F7FA',
-  overlay: 'rgba(0,0,0,0.6)',
-};
-
-/**
- * True black, for OLED screens. Contrast against `bg` (#000000):
- *   text 18.9:1 · textMuted 11.1:1 · textSubtle 6.8:1
- *   textFaint 3.6:1 — BELOW AA, decorative only.
- */
-export const blackPalette: Palette = {
   bg: '#000000',
-  surface: '#0E0E10',
-  surfaceAlt: '#18191D',
-  raised: '#2A2B31',
-  border: '#26282E',
-  borderStrong: '#3A3D45',
+  surface: '#111111',
+  surfaceAlt: '#1C1C1C',
+  raised: '#2E2E2E',
+  border: '#333333',
+  borderStrong: '#4D4D4D',
 
-  text: '#F2F3F5',
-  textMuted: '#B9BCC4',
-  textSubtle: '#8F939C',
-  textFaint: '#62656D',
+  text: '#FFFFFF',
+  textMuted: '#BFBFBF',
+  textSubtle: '#8C8C8C',
+  textFaint: '#5C5C5C',
 
-  ...SHARED_ACCENTS,
+  accent: '#FF5A1F',
+  up: '#2FCB86',
+  down: '#FF6A33',
+  warning: '#F5B300',
+  onAccent: '#000000',
+
   logoPlate: '#F5F7FA',
-  overlay: 'rgba(0,0,0,0.6)',
+  overlay: 'rgba(0,0,0,0.7)',
 };
 
 /**
- * White. Contrast against `bg` (#F2F5F4):
- *   text 15.6:1 · textMuted 7.7:1 · textSubtle 5.4:1
- *   textFaint 3.2:1 — BELOW AA, deliberately, so the token keeps the same
- *   decorative-only meaning in every mode.
+ * Signal Orange · Light. Contrast against `bg` (#FFFFFF):
+ *   text 19.8:1 · textMuted 10.4:1 · textSubtle 6.7:1
+ *   textFaint 3.4:1 — BELOW AA, deliberately, so the token keeps the same
+ *   decorative-only meaning in both modes.
+ *
+ * `up` and `down` are a step lighter than the Dark-mode design drew them for
+ * White (#0A7D4F, #C43D00) so black `onAccent` text on them clears AA.
  */
 export const lightPalette: Palette = {
-  bg: '#F2F5F4',
-  surface: '#FFFFFF',
-  surfaceAlt: '#E7EDEB',
+  bg: '#FFFFFF',
+  surface: '#F5F5F5',
+  surfaceAlt: '#EBEBEB',
   raised: '#FFFFFF',
-  border: '#D3DCD9',
-  borderStrong: '#A6B3C9',
+  border: '#D9D9D9',
+  borderStrong: '#A6A6A6',
 
-  text: '#0F1E1D',
-  textMuted: '#41504D',
-  textSubtle: '#586764',
-  textFaint: '#7F8C89',
+  text: '#0A0A0A',
+  textMuted: '#404040',
+  textSubtle: '#5C5C5C',
+  textFaint: '#8C8C8C',
 
-  ...SHARED_ACCENTS,
+  accent: '#E64A00',
+  up: '#0A8F5A',
+  down: '#D94A0A',
+  warning: '#AA7700',
+  onAccent: '#0A0A0A',
+
   logoPlate: '#F5F7FA',
-  overlay: 'rgba(12,19,19,0.45)',
+  overlay: 'rgba(10,10,10,0.45)',
 };
 
 /** The concrete palettes, by the name the preference stores. */
 export const PALETTES = {
   dark: darkPalette,
-  black: blackPalette,
   light: lightPalette,
 } as const;
 
 /** A resolved theme name — never 'system', which is a preference, not a theme. */
 export type ThemeName = keyof typeof PALETTES;
 
-/** True for the two dark modes. Most "is this dark?" questions want this. */
+/** True for the dark mode. Most "is this dark?" questions want this. */
 export function isDark(theme: ThemeName): boolean {
   return theme !== 'light';
 }
@@ -182,8 +152,8 @@ export function isDark(theme: ThemeName): boolean {
 /**
  * Which pair of colours carries direction.
  *
- * DEF: 'accessible' is the design's teal/orange and the default. 'classic' is
- * the green/red every finance product uses, for anyone who wants the
+ * DEF: 'accessible' is the design's green/orange-red and the default. 'classic'
+ * is the green/red every finance product uses, for anyone who wants the
  * convention.
  */
 export type ToneMode = 'classic' | 'accessible';
@@ -191,19 +161,13 @@ export type ToneMode = 'classic' | 'accessible';
 /**
  * ── Why two tone pairs ──────────────────────────────────────────────────────
  * Red and green sit on the axis that the two common colour-vision deficiencies
- * compress, and roughly one man in twelve has one of them. Teal/orange rotates
- * both colours off that axis while keeping their direction: teal is green
- * shifted toward blue, orange is red shifted toward yellow.
+ * compress, and roughly one man in twelve has one of them. The accessible pair
+ * keeps them apart by lightness as well as hue: a light mint-green against a
+ * deeper orange-red, which still separates under every dichromacy.
  *
- * Both pairs are shared across modes like the other accents and sit at the
- * same middle lightness, so each clears 3:1 on every surface and carries
- * `onAccent` text at AA.
- *
- * Teal rather than blue for `up` because blue would collide with `accent`.
- *
- * NOTE: `down` (orange) and `warning` (amber) land close together under
- * deuteranopia. Tolerated: `warning` never appears as a bare tone chip — it
- * always carries an icon or a word — and never sits next to a `down` chip.
+ * NOTE: `down` sits close to `accent` — both are Signal Orange's orange.
+ * Tolerated because a down value is always a pill with a word or a signed
+ * figure in it, never a bare shape that could be mistaken for a button.
  *
  * Asserted in `test/theme.test.ts`, which simulates all three dichromacies.
  * ────────────────────────────────────────────────────────────────────────────
@@ -224,7 +188,6 @@ export const ACCESSIBLE_PALETTES: Record<ThemeName, Palette> = PALETTES;
 
 export const CLASSIC_PALETTES: Record<ThemeName, Palette> = {
   dark: { ...darkPalette, ...CLASSIC_TONES },
-  black: { ...blackPalette, ...CLASSIC_TONES },
   light: { ...lightPalette, ...CLASSIC_TONES },
 };
 

@@ -112,8 +112,7 @@ export function ThemeProvider({ children, fallback = null }: { children: ReactNo
   // device live rather than only at launch.
   const system = useColorScheme();
 
-  // 'system' follows the device between Dark blue and White; True black is
-  // only ever an explicit choice.
+  // 'system' follows the device between Dark and Light.
   const name: ThemeName =
     preference === 'system' ? (system === 'light' ? 'light' : 'dark') : preference;
 

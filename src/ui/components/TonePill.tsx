@@ -16,10 +16,9 @@ interface Props {
 /**
  * A direction, as a solid pill: the tone colour behind `onAccent` text.
  *
- * The one way toned text is drawn. The tone colours are shared by all three
- * modes, and at their middle lightness small text written *in* them misses AA
- * on White and on Dark blue cards (3.6–4.3:1). Text written *on* them is
- * ≈5:1 everywhere, so the colour goes behind the words instead.
+ * The one way toned text is drawn. Small text written *in* a tone colour
+ * misses AA on Light (3.3–3.9:1). Text written *on* one clears AA in both
+ * modes, so the colour goes behind the words instead.
  *
  * Decorative to assistive tech only in the sense that callers fold the spoken
  * form (`spokenLabel`) into their own label; on its own it reads the label.

@@ -8,10 +8,8 @@ import {
 } from '../src/store/preferenceValues.ts';
 
 describe('default preferences', () => {
-  it('defaults the theme to the device setting', () => {
-    // Not 'dark'. The app was dark-only for its whole life, so anything else
-    // would be Ripple overriding a choice the user already made on their phone.
-    assert.equal(DEFAULT_PREFERENCES.theme, 'system');
+  it('defaults the theme to Signal Orange Dark', () => {
+    assert.equal(DEFAULT_PREFERENCES.theme, 'dark');
   });
 
   it('keeps polling slow enough not to burn the SEC rate limit', () => {
@@ -22,7 +20,7 @@ describe('default preferences', () => {
     assert.equal(DEFAULT_PREFERENCES.startTab, 'index');
   });
 
-  it('defaults to the teal/orange tones of the redesign', () => {
+  it('defaults to the colour-blind-safe tones of the theme', () => {
     assert.equal(DEFAULT_PREFERENCES.tones, 'accessible');
   });
 });
@@ -103,7 +101,8 @@ describe('sanitize', () => {
 
   it('keeps the good keys from a partly invalid blob', () => {
     // One bad value must not discard the whole file.
-    assert.equal(sanitize({ theme: 'black' }).theme, 'black', 'True black is a stored mode');
+    assert.equal(sanitize({ theme: 'black' }).theme, 'dark', 'True black became Dark, which is true black');
+    assert.equal(sanitize({ theme: 'sepia' }).theme, undefined);
     const cleaned = sanitize({ theme: 'dark', refreshInterval: 'sometimes' });
     assert.equal(cleaned.theme, 'dark');
     assert.equal(cleaned.refreshInterval, undefined);

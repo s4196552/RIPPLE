@@ -10,7 +10,6 @@ import {
   applyFont,
   currentFont,
   font,
-  SHARED_ACCENTS,
   paletteFor,
   tapSlop,
   tint,
@@ -43,9 +42,8 @@ describe('theme contrast against the app background', () => {
     // Quoted in the palette comments. A token edit that moves them silently
     // makes that documentation wrong, so they are pinned here.
     const expected: Record<string, Record<string, number>> = {
-      dark: { text: 16.1, textMuted: 10.4, textSubtle: 7.2, textFaint: 3.5 },
-      black: { text: 18.9, textMuted: 11.1, textSubtle: 6.8, textFaint: 3.6 },
-      light: { text: 15.6, textMuted: 7.7, textSubtle: 5.4, textFaint: 3.2 },
+      dark: { text: 21.0, textMuted: 11.4, textSubtle: 6.2, textFaint: 3.1 },
+      light: { text: 19.8, textMuted: 10.4, textSubtle: 6.7, textFaint: 3.4 },
     };
 
     for (const [mode, tokens] of Object.entries(expected)) {
@@ -105,23 +103,16 @@ describe('theme contrast against the app background', () => {
   });
 });
 
-describe('shared accents', () => {
-  const ACCENTS = ['accent', 'up', 'down', 'warning', 'onAccent'] as const;
+describe('accents', () => {
+  it('are Signal Orange in both modes', () => {
+    assert.equal(PALETTES.dark.accent, '#FF5A1F');
+    assert.equal(PALETTES.light.accent, '#E64A00');
+    assert.equal(PALETTES.dark.bg, '#000000', 'Dark is true black');
+  });
 
-  it('are the same in every mode', () => {
-    // The point of the redesign's palette: only the neutrals follow the mode.
-    for (const [mode, c] of Object.entries(PALETTES)) {
-      for (const token of ACCENTS) {
-        assert.equal(c[token], SHARED_ACCENTS[token], `${mode}.${token} drifted from the shared accent`);
-      }
-    }
-    for (const tone of ['classic', 'accessible'] as const) {
-      const [first, ...rest] = (['dark', 'black', 'light'] as const).map((m) => paletteFor(m, tone));
-      for (const c of rest) {
-        assert.equal(c.up, first!.up, `${tone} up differs between modes`);
-        assert.equal(c.down, first!.down, `${tone} down differs between modes`);
-      }
-    }
+  it('keep the classic pair the same in both modes', () => {
+    assert.equal(paletteFor('dark', 'classic').up, paletteFor('light', 'classic').up);
+    assert.equal(paletteFor('dark', 'classic').down, paletteFor('light', 'classic').down);
   });
 
   it('clear 3:1 against every background and surface, for icons, fills and large text', () => {
@@ -157,10 +148,10 @@ describe('shared accents', () => {
     // future accent clears AA everywhere, the rule can be relaxed.
     const worst = Math.min(
       ...(['accent', 'up', 'down', 'warning'] as const).map((t) =>
-        contrast(SHARED_ACCENTS[t], PALETTES.light.bg),
+        contrast(PALETTES.light[t], PALETTES.light.bg),
       ),
     );
-    assert.ok(worst < AA_TEXT, `shared accents now reach ${worst.toFixed(2)}:1 on White`);
+    assert.ok(worst < AA_TEXT, `light accents now reach ${worst.toFixed(2)}:1 on White`);
   });
 });
 
@@ -238,8 +229,7 @@ describe('accessible tone palettes', () => {
     }
   });
 
-  it('keeps up clear of the accent, which is also blue-ish', () => {
-    // Teal was chosen over a blue `up` for exactly this reason.
+  it('keeps up clear of the accent', () => {
     for (const [name, palette] of Object.entries(ACCESSIBLE_PALETTES)) {
       for (const kind of ['deuteranopia', 'protanopia'] as const) {
         const dE = separation(palette.up, palette.accent, kind);
