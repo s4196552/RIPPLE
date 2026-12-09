@@ -103,6 +103,28 @@ export function dayDate(at: number): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
+/**
+ * `22 Sep`, or `22 Sep 2025` outside the current year: `dayDate` for a row
+ * too tight to carry a year that goes without saying. UTC, like `dayDate`.
+ */
+export function rowDate(at: number, now: number = Date.now()): string {
+  const d = new Date(at);
+  const sameYear = d.getUTCFullYear() === new Date(now).getUTCFullYear();
+  // Non-breaking, like `dayDate`.
+  return sameYear ? `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}` : dayDate(at);
+}
+
+const MONTHS_LONG = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/** `22 September 2026`, for a screen reader, which reads "Sep" as a word. */
+export function spokenDate(at: number): string {
+  const d = new Date(at);
+  return `${d.getUTCDate()} ${MONTHS_LONG[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
 /** Whose account a congressional trade was in, when it was not the member's own. */
 export function accountLabel(signal: Signal): string | null {
   // The sentence says it the one way the report codes it: "in a spouse’s account".

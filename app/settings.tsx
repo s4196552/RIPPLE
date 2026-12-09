@@ -196,7 +196,10 @@ export default function SettingsScreen() {
         </Text>
         <Text style={styles.disclaimer}>
           Not investment advice. Disclosure filings are self-reported, often report a range rather
-          than an exact figure, and can arrive weeks after the trade they describe.
+          than an exact figure, and can arrive weeks after the trade they describe. Ripple is
+          independent and is not affiliated with Congress, the SEC, the Office of Government Ethics,
+          the White House or any government agency. Records come from disclosures-clerk.house.gov,
+          oge.gov, sec.gov and federalregister.gov, and every filing links to its official source.
         </Text>
 
         <PageRow icon="sparkles-outline" label="Show introduction" href="/onboarding" />

@@ -8,6 +8,9 @@
     // because this project only ever typechecks with --noEmit; Metro bundles
     // the app itself.
     "allowImportingTsExtensions": true,
+    // TypeScript 6 no longer loads every @types package by default. The tests
+    // run on Node and use node:test and node:assert.
+    "types": ["node"],
     "paths": {
       "@/*": ["./src/*"]
     }

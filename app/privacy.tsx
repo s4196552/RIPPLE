@@ -9,7 +9,7 @@ import {
 } from '@/legal/privacy';
 import { makeStyles, useTheme } from '@/ui/ThemeProvider';
 import { radius, space, tapSlop, type } from '@/ui/theme';
-import { openLink } from '@/lib/feedback';
+import { openExternal } from '@/lib/feedback';
 
 /**
  * Privacy Policy.
@@ -75,8 +75,9 @@ export default function PrivacyScreen() {
 function RecipientRow({ recipient }: { recipient: DataRecipient }) {
   const c = useTheme();
   const styles = useStyles();
-  const open = () =>
-    openLink(recipient.policyUrl, recipient.name);
+  // A third party's own policy is a general website, so it opens in the
+  // system browser rather than the in-app one (see openExternal).
+  const open = () => openExternal(recipient.policyUrl);
 
   return (
     <Pressable

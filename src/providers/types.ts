@@ -276,6 +276,20 @@ export interface SubjectProfile {
   links: SocialLink[];
   /** Where the links come from, shown under them for honesty. */
   provenance: string;
+  /** A member of Congress's committee seats, leadership first. Absent elsewhere. */
+  committees?: CommitteeSeat[];
+}
+
+/** A seat on a congressional committee, with the subcommittees under it. */
+export interface CommitteeSeat {
+  /** The committee's code, e.g. `HSBA`. Stable across Congresses. */
+  code: string;
+  /** Short name, e.g. `Financial Services`. */
+  name: string;
+  chamber: 'house' | 'senate' | 'joint';
+  /** `Chair`, `Ranking Member`, ... or null for a plain member. */
+  title: string | null;
+  subcommittees: { name: string; title: string | null }[];
 }
 
 /** One row in the add-subject autocomplete list. */

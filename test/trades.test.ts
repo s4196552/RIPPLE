@@ -4,12 +4,16 @@ import {
   FLAT_THRESHOLD_PCT,
   assetType,
   classifyQuality,
+  clusterPeople,
+  holdingClass,
   holdingSummary,
   qualityLabel,
   qualityTone,
   toFilingRows,
   toTradeRows,
   topAssets,
+  topAssetsByClass,
+  tradeClusters,
 } from '../src/lib/trades.ts';
 import type { Signal, SourceId, TradeDetail } from '../src/providers/types.ts';
 
@@ -272,6 +276,120 @@ describe('topAssets', () => {
   it('does not leak the internal trader set into the result', () => {
     const [top] = topAssets(toTradeRows([signal('a', NOW)]));
     assert.equal((top as unknown as { traderSet?: unknown }).traderSet, undefined);
+  });
+});
+
+describe('holdingClass', () => {
+  it('puts coins and crypto funds with crypto', () => {
+    assert.equal(holdingClass('BTC-USD'), 'crypto');
+    assert.equal(holdingClass('eth-usd'), 'crypto');
+    assert.equal(holdingClass('IBIT'), 'crypto');
+    assert.equal(holdingClass('FBTC'), 'crypto');
+  });
+
+  it('keeps stocks and other ETFs with stocks', () => {
+    assert.equal(holdingClass('NVDA'), 'stocks');
+    assert.equal(holdingClass('SPY'), 'stocks');
+  });
+
+  it('still calls a crypto fund an ETF', () => {
+    assert.equal(assetType('IBIT'), 'ETF');
+  });
+});
+
+describe('topAssetsByClass', () => {
+  it('ranks stocks and crypto apart, so crypto is not crowded out', () => {
+    const rows = toTradeRows([
+      signal('n1', NOW, { ticker: 'NVDA', trader: 'One' }),
+      signal('n2', NOW, { ticker: 'NVDA', trader: 'Two' }),
+      signal('n3', NOW, { ticker: 'NVDA', trader: 'Three' }),
+      signal('i1', NOW - DAY, { ticker: 'IBIT', trader: 'One' }),
+      signal('b1', NOW - DAY, { ticker: 'BTC-USD', trader: 'Two' }),
+      signal('b2', NOW - 2 * DAY, { ticker: 'BTC-USD', trader: 'Three' }),
+    ]);
+
+    const { stocks, crypto } = topAssetsByClass(rows, 1);
+    assert.deepEqual(stocks.map((h) => h.ticker), ['NVDA']);
+    assert.deepEqual(crypto.map((h) => h.ticker), ['BTC-USD']);
+    assert.equal(topAssetsByClass(rows).crypto.length, 2);
+  });
+
+  it('returns two empty lists for no trades', () => {
+    assert.deepEqual(topAssetsByClass([]), { stocks: [], crypto: [] });
+  });
+});
+
+describe('tradeClusters', () => {
+  it('finds several people buying the same asset inside the window', () => {
+    const rows = toTradeRows([
+      signal('a', NOW, { ticker: 'NVDA', trader: 'One' }),
+      signal('b', NOW - 5 * DAY, { ticker: 'NVDA', trader: 'Two' }),
+      signal('c', NOW - 20 * DAY, { ticker: 'NVDA', trader: 'Three' }),
+    ]);
+    const [cluster] = tradeClusters(rows);
+    assert.equal(cluster?.ticker, 'NVDA');
+    assert.equal(cluster?.side, 'buy');
+    assert.deepEqual(cluster?.traders, ['One', 'Two', 'Three']);
+    assert.equal(cluster?.start, NOW - 20 * DAY);
+    assert.equal(cluster?.end, NOW);
+  });
+
+  it('does not let one busy filer make a cluster', () => {
+    const rows = toTradeRows([
+      signal('a', NOW, { trader: 'Solo' }),
+      signal('b', NOW - DAY, { trader: 'Solo' }),
+      signal('c', NOW - 2 * DAY, { trader: 'solo ' }),
+    ]);
+    assert.deepEqual(tradeClusters(rows), []);
+  });
+
+  it('ignores trades further apart than the window', () => {
+    const rows = toTradeRows([
+      signal('a', NOW, { trader: 'One' }),
+      signal('b', NOW - 31 * DAY, { trader: 'Two' }),
+    ]);
+    assert.deepEqual(tradeClusters(rows), []);
+  });
+
+  it('keeps buying and selling apart', () => {
+    const rows = toTradeRows([
+      signal('a', NOW, { trader: 'One', action: 'buy' }),
+      signal('b', NOW - DAY, { trader: 'Two', action: 'sell' }),
+      signal('c', NOW - DAY, { trader: 'Three', action: 'sell' }),
+    ]);
+    const clusters = tradeClusters(rows);
+    assert.equal(clusters.length, 1);
+    assert.equal(clusters[0]?.side, 'sell');
+  });
+
+  it('leaves grants out: a vesting schedule is not a crowd', () => {
+    const rows = toTradeRows([
+      signal('a', NOW, { trader: 'One', discretionary: false, kindLabel: 'GRANT / AWARD' }),
+      signal('b', NOW, { trader: 'Two', discretionary: false, kindLabel: 'GRANT / AWARD' }),
+    ]);
+    assert.deepEqual(tradeClusters(rows), []);
+  });
+
+  it('ranks bigger clusters first', () => {
+    const rows = toTradeRows([
+      signal('a1', NOW, { ticker: 'AAPL', trader: 'One' }),
+      signal('a2', NOW, { ticker: 'AAPL', trader: 'Two' }),
+      signal('n1', NOW - 40 * DAY, { ticker: 'NVDA', trader: 'One' }),
+      signal('n2', NOW - 40 * DAY, { ticker: 'NVDA', trader: 'Two' }),
+      signal('n3', NOW - 40 * DAY, { ticker: 'NVDA', trader: 'Three' }),
+    ]);
+    assert.deepEqual(tradeClusters(rows).map((c) => c.ticker), ['NVDA', 'AAPL']);
+  });
+});
+
+describe('clusterPeople', () => {
+  it('names everyone in a small cluster', () => {
+    assert.equal(clusterPeople(['A', 'B']), 'A and B');
+    assert.equal(clusterPeople(['A', 'B', 'C']), 'A, B and C');
+  });
+
+  it('counts the rest in a large one', () => {
+    assert.equal(clusterPeople(['A', 'B', 'C', 'D', 'E']), 'A, B and 3 others');
   });
 });
 

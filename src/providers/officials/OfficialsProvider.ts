@@ -16,6 +16,7 @@ import {
   normalizeFiling,
   officialHandle,
   parseRow,
+  portraitUrl,
   postLine,
   queryTerm,
   searchTermsFor,
@@ -132,12 +133,19 @@ async function mapLimited<T, R>(items: readonly T[], fn: (item: T) => Promise<R>
   return out;
 }
 
+/** Portraits of the officials the app knows, by handle. Anyone else has none. */
+const PORTRAITS = new Map(TRUMP_OFFICIALS.map((o) => [officialHandle(o.name), portraitUrl(o.portrait)]));
+
+function portraitFor(handle: string): string | null {
+  return PORTRAITS.get(handle) ?? null;
+}
+
 function actorFor(handle: string, f: OgeFiling): Actor {
   return {
     handle,
     displayName: displayName(f.name),
     subtitle: postLine(f),
-    avatarUrl: null,
+    avatarUrl: portraitFor(handle),
   };
 }
 
@@ -147,7 +155,7 @@ const circleRows = (): SubjectResult[] =>
     handle: officialHandle(o.name),
     displayName: displayName(o.name),
     subtitle: o.role,
-    avatarUrl: null,
+    avatarUrl: portraitUrl(o.portrait),
   }));
 
 export const OfficialsProvider: Provider<OgeFiling> = {
@@ -159,6 +167,12 @@ export const OfficialsProvider: Provider<OgeFiling> = {
   blurb: 'Financial disclosures by the President, his cabinet and other appointees',
   subjectNoun: 'an official',
   provenance: 'U.S. Office of Government Ethics, no key required',
+
+  // Derived rather than stored, so an official followed before portraits
+  // existed, and their cached cards, pick the photo up too.
+  subjectAvatarUrl(handle: string): string | null {
+    return portraitFor(handle);
+  },
 
   mode(): ProviderMode {
     return 'public';
@@ -198,7 +212,7 @@ export const OfficialsProvider: Provider<OgeFiling> = {
         handle: officialHandle(p.name),
         displayName: displayName(p.name),
         subtitle: [postLine(p), `${p.count} filing${p.count === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
-        avatarUrl: null,
+        avatarUrl: portraitFor(officialHandle(p.name)),
       }));
 
     return [...groups, ...found];

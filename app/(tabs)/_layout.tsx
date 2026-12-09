@@ -80,9 +80,12 @@ function HeaderActions({ route }: { route: string }) {
   const watchlistEmpty = useWatchlist((s) => s.subjects.length === 0);
   const showFollow = !(route === 'watchlist' && watchlistEmpty);
   // Under 360 wide (the smallest iPhones and many budget Androids) the word
-  // "Follow" is what pushes WATCHLIST into the buttons, in every face. The
+  // "Follow" is what pushes the title into the buttons, in every face. The
   // button keeps its colour, icon and spoken label; only the word goes.
-  const compact = useWindowDimensions().width < 360;
+  // WATCHLIST, the widest title, needs the room up to 410 now that Search
+  // sits beside Settings.
+  const width = useWindowDimensions().width;
+  const compact = width < 360 || (route === 'watchlist' && width < 410);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingRight: space.sm }}>
       {showFollow && (
@@ -109,6 +112,14 @@ function HeaderActions({ route }: { route: string }) {
           {compact ? null : <Text style={{ ...type.label, fontSize: 15, color: c.onAccent }}>Follow</Text>}
         </Pressable>
       )}
+      <Pressable
+        onPress={() => router.push('/search')}
+        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+        accessibilityRole="button"
+        accessibilityLabel="Search"
+      >
+        <Ionicons name="search" size={23} color={c.text} />
+      </Pressable>
       <Pressable
         onPress={() => router.push('/settings')}
         style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}

@@ -3,8 +3,7 @@
  *
  * Drawn for Ripple rather than borrowed from an icon font, and picked one by
  * one from the icon sets on the design canvas: Signals and Trades from v1
- * (Ripple line), Timeline from v4 (geometric), Watchlist from v2 (duotone),
- * Profile from v1. Every icon is one outline plus the shape that fills in when
+ * (Ripple line), Timeline and Watchlist from v5 (Market), Profile from v1. Every icon is one outline plus the shape that fills in when
  * its tab is selected, so the selected tab changes shape, not only colour.
  *
  * Pure data, so `test/tabIcons.test.ts` can check it without a renderer.
@@ -22,7 +21,7 @@ export interface TabIconSpec {
   fillSelected: number;
   /**
    * Detail redrawn in the bar's own colour over a solid selected fill, so it
-   * reads as cut out. Only the duotone Watchlist icon has one.
+   * reads as cut out. None of the current icons use it.
    */
   knock?: string;
 }
@@ -43,23 +42,23 @@ export const TAB_ICONS: Record<TabName, TabIconSpec> = {
     fillIdle: 0,
     fillSelected: 1,
   },
-  // v4: an axis with marks of different weight.
+  // v5 (Market): a calendar with a row of marked days. Selected fills in the
+  // header band above the binding line.
   timeline: {
-    stroke: 'M3 12h18M5 10.5h2v3H5zM11 8.5h2v7h-2zM17 10h2v4h-2z',
-    fill: 'M5 10.5h2v3H5zM11 8.5h2v7h-2zM17 10h2v4h-2z',
+    stroke:
+      'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4M8 14.5v.01M12 14.5v.01M16 14.5v.01',
+    fill: 'M5 5h14a1 1 0 0 1 1 1v4H4V6a1 1 0 0 1 1-1z',
     fillIdle: 0,
     fillSelected: 1,
   },
-  // v2: a tinted bookmark holding an eye. Selected turns the bookmark solid,
-  // with the eye cut out of it.
+  // v5 (Market): an eye, for what you are keeping watch on. Selected fills in
+  // the pupil.
   watchlist: {
     stroke:
-      'M7 3h10a2 2 0 0 1 2 2v16l-7-4.5L5 21V5a2 2 0 0 1 2-2zM8 10.5s1.6-2.6 4-2.6 4 2.6 4 2.6-1.6 2.6-4 2.6-4-2.6-4-2.6zM12 9.6a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8z',
-    fill: 'M7 3h10a2 2 0 0 1 2 2v16l-7-4.5L5 21V5a2 2 0 0 1 2-2z',
-    fillIdle: 0.16,
+      'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+    fill: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+    fillIdle: 0,
     fillSelected: 1,
-    knock:
-      'M8 10.5s1.6-2.6 4-2.6 4 2.6 4 2.6-1.6 2.6-4 2.6-4-2.6-4-2.6zM12 9.6a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8z',
   },
   // v1: a person in a circle. Replaced by the user's photo when they set one.
   profile: {

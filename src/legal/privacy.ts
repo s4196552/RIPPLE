@@ -35,7 +35,7 @@ export interface PrivacySection {
 }
 
 /** Bumped whenever any wording below changes. Shown at the top of the screen. */
-export const PRIVACY_EFFECTIVE_DATE = 'October 12, 2026';
+export const PRIVACY_EFFECTIVE_DATE = 'December 9, 2026';
 
 /**
  * Deliberately the same value the terms use, rather than a second placeholder.
@@ -78,7 +78,7 @@ export const PRIVACY_RECIPIENTS: Record<SourceId, DataRecipient[]> = {
       // the @unitedstates open-data project, which is served by GitHub Pages.
       name: 'GitHub (@unitedstates congress-legislators)',
       host: 'unitedstates.github.io',
-      receives: 'your IP address when the roster of current members and their portraits are fetched',
+      receives: 'your IP address when the roster of current members, their committee seats and their portraits are fetched',
       policyUrl:
         'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement',
     },
@@ -112,6 +112,13 @@ export const PRIVACY_RECIPIENTS: Record<SourceId, DataRecipient[]> = {
       host: 'extapps2.oge.gov',
       receives: 'your IP address and the name of the official whose disclosures are requested',
       policyUrl: 'https://www.oge.gov/web/OGE.nsf/privacy',
+    },
+    {
+      // Officials' government portraits, served from Wikimedia Commons.
+      name: 'Wikimedia Foundation (Wikimedia Commons)',
+      host: 'upload.wikimedia.org',
+      receives: 'your IP address when an official’s portrait is shown',
+      policyUrl: 'https://foundation.wikimedia.org/wiki/Policy:Privacy_policy',
     },
     {
       // Officials' disclosures are PDFs too, and open in the same viewer.
@@ -218,7 +225,8 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       'No advertising, and no advertising identifier is read or transmitted.',
       'No analytics or crash-reporting SDK. Nothing measures which screens you visit or how long you spend on them.',
       'No tracking across apps or websites. No data is sold or shared with data brokers, and nothing is combined into a profile of you.',
-      'No access to your contacts, photos, location, microphone, camera, calendar, or health data. The app never requests these permissions, so it cannot read them.',
+      'No access to your contacts, location, microphone, camera, calendar, or health data, and no access to your photo library. The app never requests these permissions, so it cannot read them.',
+      'Choosing a profile photo uses the system photo picker, which hands the app only the one image you select. That copy stays on your device, as section 2 describes.',
     ],
   },
   {

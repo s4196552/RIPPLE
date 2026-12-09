@@ -52,3 +52,18 @@ export async function openLink(url: string, title?: string | null): Promise<void
 
   useBrowser.getState().open(url, title ?? null);
 }
+
+/**
+ * Open a general website in the system browser, whatever the link preference.
+ *
+ * The in-app browser is for source documents: filings and the agencies that
+ * publish them. Social profiles, personal websites and third parties' privacy
+ * policies go to the system browser, because from those sites a user can
+ * browse anywhere. An in-app browser that reaches the open web counts as
+ * "unrestricted web access" in the App Store and IARC age-rating
+ * questionnaires, which would push the rating to 18+. See
+ * docs/store-compliance.md.
+ */
+export async function openExternal(url: string): Promise<void> {
+  await Linking.openURL(url);
+}

@@ -9,6 +9,8 @@ import {
   isLate,
   isoDate,
   partyTag,
+  rowDate,
+  spokenDate,
   withoutParty,
 } from '../src/lib/filing.ts';
 import type { Signal } from '../src/providers/types.ts';
@@ -114,6 +116,24 @@ describe('dayDate', () => {
   it('reads the calendar day in UTC, so no time zone can move it', () => {
     assert.equal(dayDate(Date.UTC(2026, 8, 22)), '22 Sep 2026');
     assert.equal(dayDate(Date.UTC(2026, 0, 1, 23, 59)), '1 Jan 2026', 'and never splits across lines');
+  });
+});
+
+describe('rowDate', () => {
+  const NOW = Date.UTC(2026, 11, 8);
+
+  it('names the month and leaves out this year', () => {
+    assert.equal(rowDate(Date.UTC(2026, 6, 24), NOW), '24 Jul');
+  });
+
+  it('keeps the year when it is not this one', () => {
+    assert.equal(rowDate(Date.UTC(2025, 11, 30), NOW), '30 Dec 2025');
+  });
+});
+
+describe('spokenDate', () => {
+  it('spells the month out for a screen reader', () => {
+    assert.equal(spokenDate(Date.UTC(2026, 8, 22)), '22 September 2026');
   });
 });
 

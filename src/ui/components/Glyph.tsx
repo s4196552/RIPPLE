@@ -1,5 +1,4 @@
 import { FontAwesome6, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import type { ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { MARKS, type MarkName } from '../marks';
 
@@ -22,7 +21,7 @@ export type GlyphSpec =
 interface Props {
   glyph: GlyphSpec;
   size: number;
-  color: ColorValue;
+  color: string;
 }
 
 export function Glyph({ glyph, size, color }: Props) {

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { DISCLOSURE_LIMIT_DAYS, assetName, disclosureLag, isLate, isoDate } from '@/lib/filing';
+import { DISCLOSURE_LIMIT_DAYS, assetName, dayDate, disclosureLag, isLate } from '@/lib/filing';
 import { pct } from '@/lib/format';
 import type { Signal } from '@/providers/types';
 import { makeStyles, useTheme } from '../ThemeProvider';
@@ -99,7 +99,7 @@ export function TradeCard({ signal, onPress }: Props) {
           <View style={styles.foot}>
             {late && <Ionicons name="warning-outline" size={13} color={c.warning} />}
             <Text style={[styles.footText, late && styles.footLate]}>
-              {trade?.tradedAt != null ? `Traded ${isoDate(trade.tradedAt)}` : ''}
+              {trade?.tradedAt != null ? `Traded ${dayDate(trade.tradedAt)}` : ''}
               {trade?.tradedAt != null && delay ? ' · ' : ''}
               {delay ?? ''}
             </Text>

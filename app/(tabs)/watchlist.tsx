@@ -210,7 +210,7 @@ export default function WatchlistScreen() {
                 </View>
               ) : null}
             </View>
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={
           curated.length > 0 ? (
@@ -242,7 +242,7 @@ export default function WatchlistScreen() {
                 />
               ))}
             </View>
-          ) : null
+          ) : undefined
         }
         renderSectionHeader={({ section }) =>
           section.title === null ? null : (

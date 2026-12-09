@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native';
 import { curatedGroup } from '@/groups/curated';
@@ -66,7 +67,7 @@ export default function SearchScreen() {
 
   const debouncedQuery = useDebounced(query, 250);
   const abortRef = useRef<AbortController | null>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   const add = useWatchlist((s) => s.add);
   const subjects = useWatchlist((s) => s.subjects);
@@ -321,13 +322,13 @@ export default function SearchScreen() {
                     accessible
                     accessibilityLabel={`Following ${item.displayName}`}
                   >
-                    <Ionicons name="checkmark" size={16} color={c.accent} />
+                    <Ionicons name="checkmark" size={14} color={c.accent} />
                   </View>
                 ) : (
                   <Pressable
                     onPress={() => onFollow(item)}
                     style={({ pressed }) => [styles.followRound, styles.followOutline, pressed && styles.pressed]}
-                    hitSlop={6}
+                    hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel={
                       curatedOf
@@ -335,7 +336,7 @@ export default function SearchScreen() {
                         : `Follow ${item.displayName}${item.subtitle ? `, ${item.subtitle}` : ''}`
                     }
                   >
-                    <Ionicons name="add" size={18} color={c.accent} />
+                    <Ionicons name="add" size={16} color={c.accent} />
                   </Pressable>
                 )}
               </View>
@@ -346,10 +347,10 @@ export default function SearchScreen() {
         ListEmptyComponent={
           term && !searching ? (
             <Text style={styles.hint}>No matches. Try a different spelling.</Text>
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={
-          !term ? <Text style={styles.hint}>{hintFor(source)}</Text> : null
+          !term ? <Text style={styles.hint}>{hintFor(source)}</Text> : undefined
         }
       />
 
@@ -623,11 +624,11 @@ const useStyles = makeStyles((c) => ({
     ...type.micro,
     color: c.textMuted,
   },
-  // Drawn 32 across; hitSlop keeps the tap area at 44.
+  // Drawn 28 across; hitSlop keeps the tap area at 44.
   followRound: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },

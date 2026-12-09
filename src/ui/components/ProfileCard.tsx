@@ -1,7 +1,8 @@
 import { FontAwesome6, Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PLATFORM_LABEL } from '@/lib/social';
-import type { SocialLink, SocialPlatform, SubjectProfile } from '@/providers/types';
+import { seatLabel } from '@/providers/congress/committees';
+import type { CommitteeSeat, SocialLink, SocialPlatform, SubjectProfile } from '@/providers/types';
 import { makeStyles, useTheme } from '@/ui/ThemeProvider';
 import { font, radius, space, type } from '@/ui/theme';
 
@@ -28,7 +29,8 @@ interface Props {
  */
 export function ProfileCard({ profile, onOpen }: Props) {
   const styles = useStyles();
-  if (profile.facts.length === 0 && profile.links.length === 0) return null;
+  const committees = profile.committees ?? [];
+  if (profile.facts.length === 0 && profile.links.length === 0 && committees.length === 0) return null;
 
   return (
     <View style={styles.card}>
@@ -40,16 +42,40 @@ export function ProfileCard({ profile, onOpen }: Props) {
           {fact}
         </Text>
       ))}
-      {profile.links.length > 0 && (
+      {committees.length > 0 && (
+        <View style={styles.committees}>
+          <Text style={styles.eyebrow} accessibilityRole="header">
+            Committees
+          </Text>
+          {committees.map((seat) => (
+            <Seat key={seat.code} seat={seat} />
+          ))}
+        </View>
+      )}
+      {(profile.links.length > 0 || committees.length > 0) && (
         <>
-          <View style={styles.links}>
-            {profile.links.map((link) => (
-              <LinkChip key={link.url} link={link} onOpen={onOpen} />
-            ))}
-          </View>
+          {profile.links.length > 0 && (
+            <View style={styles.links}>
+              {profile.links.map((link) => (
+                <LinkChip key={link.url} link={link} onOpen={onOpen} />
+              ))}
+            </View>
+          )}
           <Text style={styles.provenance}>{profile.provenance}</Text>
         </>
       )}
+    </View>
+  );
+}
+
+/** One committee, then the subcommittees under it on a quieter line. */
+function Seat({ seat }: { seat: CommitteeSeat }) {
+  const styles = useStyles();
+  const subs = seat.subcommittees.map((s) => (s.title ? `${s.name} (${s.title})` : s.name));
+  return (
+    <View style={styles.seat}>
+      <Text style={styles.seatName}>{seatLabel(seat)}</Text>
+      {subs.length > 0 ? <Text style={styles.seatSubs}>{subs.join(' · ')}</Text> : null}
     </View>
   );
 }
@@ -115,6 +141,26 @@ const useStyles = makeStyles((c) => ({
   },
   fact: {
     ...type.bodyTight,
+    color: c.textMuted,
+  },
+  committees: {
+    marginTop: space.sm,
+    gap: space.xs,
+  },
+  eyebrow: {
+    ...type.eyebrow,
+    color: c.textMuted,
+    textTransform: 'uppercase',
+  },
+  seat: {
+    gap: 1,
+  },
+  seatName: {
+    ...type.bodyTight,
+    color: c.text,
+  },
+  seatSubs: {
+    ...type.caption,
     color: c.textMuted,
   },
   links: {

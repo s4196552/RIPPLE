@@ -61,6 +61,13 @@ const HIDE_MS = 200;
 const FADE_DROP = 24;
 /** How long the one-time "drag to move" tip stays up. */
 const TIP_MS = 4000;
+/**
+ * How far a finger on the selected tab must travel sideways before it is
+ * sliding the selector rather than tapping, and how far up or down before it
+ * is left to the hold that moves the bar.
+ */
+const SLIDE_START = 10;
+const SLIDE_CANCEL_Y = 14;
 
 /**
  * Room a tab screen must leave at the bottom of its scroll content, so the
@@ -85,6 +92,10 @@ export function useTabBarSpace(): number {
  * tab rather than jumping, so the move from page to page reads as one motion.
  * With Reduce Motion on, it moves instantly.
  *
+ * The selector can also be taken by hand: press the selected tab and slide
+ * sideways, and it follows the finger, lighting each tab it crosses; letting
+ * go opens the tab it is over. Off with a screen reader, like the bar drag.
+ *
  * Holding the bar picks it up; dragging moves it up or down and letting go
  * leaves it there, remembered across launches as `tabBarLift`. It stays
  * between the bottom edge and the header (see `@/ui/tabBarDock`), and
@@ -98,7 +109,7 @@ export function useTabBarSpace(): number {
  * list scrolls down (see `@/ui/tabBarVisibility`), so it never sits over what
  * is being read; at the bottom it stays.
  */
-export function FloatingTabBar({ state, descriptors, navigation }: TabBarProps) {
+export function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: TabBarProps) {
   const c = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -252,6 +263,72 @@ export function FloatingTabBar({ state, descriptors, navigation }: TabBarProps) 
     transform: [{ translateX: offset.value }],
   }));
 
+  // The tab the selector is over while it is being slid by hand, so that tab
+  // lights up before it is opened. Null when nothing is being slid.
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const slideFrom = useSharedValue(0);
+  const slideIndex = useSharedValue(0);
+  const step = tabWidth + TAB_GAP;
+  const lastStop = (count - 1) * step;
+  const selectedLeft = BAR_PADDING + state.index * step;
+
+  const startSlide = () => {
+    draggedThisTouch.current = true;
+    setScrollHidden(false);
+    setHoverIndex(state.index);
+  };
+  const crossTab = (index: number) => {
+    tapFeedback();
+    setHoverIndex(index);
+  };
+  const endSlide = (index: number) => {
+    setHoverIndex(null);
+    const route = state.routes[index];
+    if (!route || index === state.index) return;
+    const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+    if (!event.defaultPrevented) navigateToTab(route.key);
+  };
+
+  const slide = Gesture.Pan()
+    .enabled(!screenReader && tabWidth > 0)
+    .activeOffsetX([-SLIDE_START, SLIDE_START])
+    .failOffsetY([-SLIDE_CANCEL_Y, SLIDE_CANCEL_Y])
+    .onTouchesDown((e, manager) => {
+      // Only the selected tab can be taken; a slide starting anywhere else is
+      // left to that tab's own press and to the hold that moves the bar.
+      const x = e.allTouches[0]?.x ?? -1;
+      if (x < selectedLeft || x > selectedLeft + tabWidth) manager.fail();
+    })
+    .onStart(() => {
+      slideFrom.value = offset.value;
+      slideIndex.value = state.index;
+      scheduleOnRN(startSlide);
+    })
+    .onUpdate((e) => {
+      const next = Math.min(Math.max(slideFrom.value + e.translationX, 0), lastStop);
+      offset.value = next;
+      const index = Math.round(next / step);
+      if (index !== slideIndex.value) {
+        slideIndex.value = index;
+        scheduleOnRN(crossTab, index);
+      }
+    })
+    .onEnd(() => {
+      const index = Math.round(offset.value / step);
+      const target = index * step;
+      offset.value = reduceMotion ? target : withTiming(target, { duration: 160, easing: Easing.out(Easing.cubic) });
+      scheduleOnRN(endSlide, index);
+    })
+    .onFinalize((_e, success) => {
+      if (success) return;
+      // Cancelled after it started: put the selector back on the open tab.
+      scheduleOnRN(setHoverIndex, null);
+    });
+
+  // Whichever wins first: sliding sideways from the selected tab, or holding
+  // still long enough to pick the bar up.
+  const barGestures = Gesture.Race(slide, drag);
+
   return (
     <Animated.View
       pointerEvents={hidden ? 'none' : 'box-none'}
@@ -265,7 +342,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: TabBarProps) 
           <View style={styles.tipArrow} />
         </View>
       ) : null}
-      <GestureDetector gesture={drag}>
+      <GestureDetector gesture={barGestures}>
         <View style={styles.bar} accessibilityRole="tablist" onLayout={onBarLayout}>
           {travel > 0 && !screenReader ? (
             // Says the bar can be held. Decoration to a screen reader, for
@@ -287,18 +364,20 @@ export function FloatingTabBar({ state, descriptors, navigation }: TabBarProps) 
           ) : null}
           {state.routes.map((route, index) => {
             const focused = state.index === index;
+            // Lit while the selector is slid over it, before it is opened.
+            const lit = hoverIndex == null ? focused : hoverIndex === index;
             const options = descriptors[route.key]?.options ?? {};
             const label = typeof options.title === 'string' ? options.title : route.name;
             const spec = TAB_ICONS[route.name as TabName];
-            const iconColor = focused ? c.accent : c.textSubtle;
+            const iconColor = lit ? c.accent : c.textSubtle;
             const showPhoto = route.name === 'profile' && avatarUri;
 
             const onPress = () => {
               if (draggedThisTouch.current) return;
-              const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-              if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
+              const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+              if (!focused && !event.defaultPrevented) navigateToTab(route.key);
             };
-            const onLongPress = () => navigation.emit({ type: 'tabLongPress', target: route.key });
+            const onLongPress = () => emitter.emit({ type: 'tabLongPress', target: route.key });
 
             return (
               <Pressable
@@ -315,14 +394,14 @@ export function FloatingTabBar({ state, descriptors, navigation }: TabBarProps) 
                 accessibilityLabel={label}
               >
                 {showPhoto ? (
-                  <View style={[styles.photoRing, focused && { borderColor: c.accent }]}>
+                  <View style={[styles.photoRing, lit && { borderColor: c.accent }]}>
                     <Image source={{ uri: avatarUri }} style={styles.photo} accessibilityIgnoresInvertColors />
                   </View>
                 ) : spec ? (
-                  <TabIcon spec={spec} color={iconColor} knockColor={c.surface} selected={focused} />
+                  <TabIcon spec={spec} color={iconColor} knockColor={c.surface} selected={lit} />
                 ) : null}
                 <Text
-                  style={[styles.label, { color: focused ? c.text : c.textSubtle, fontFamily: focused ? font.bold : font.semibold }]}
+                  style={[styles.label, { color: lit ? c.text : c.textSubtle, fontFamily: lit ? font.bold : font.semibold }]}
                   numberOfLines={1}
                   // Scales with the system size, capped so the label still fits
                   // the pill's fixed height.

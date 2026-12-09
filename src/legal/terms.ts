@@ -22,7 +22,7 @@ export interface TermsSection {
 }
 
 /** Bumped whenever any wording below changes. Shown at the top of the screen. */
-export const TERMS_EFFECTIVE_DATE = 'September 3, 2026';
+export const TERMS_EFFECTIVE_DATE = 'December 9, 2026';
 
 /**
  * Shipping with either of these still unset leaves the terms unenforceable and
@@ -45,7 +45,8 @@ export const TERMS_SECTIONS: TermsSection[] = [
     id: 'what-ripple-is',
     title: '2. What Ripple is',
     body: [
-      'Ripple collects public disclosure records — congressional periodic transaction reports, SEC Form 4 insider filings, presidential actions published in the Federal Register, and public market price data — and shows them in one reverse-chronological feed.',
+      'Ripple collects public disclosure records — congressional periodic transaction reports, executive-branch financial disclosures published by the U.S. Office of Government Ethics, SEC Form 4 insider filings, presidential actions published in the Federal Register, and public market price data — and shows them in one reverse-chronological feed.',
+      'Ripple is an independent app. It is not affiliated with, endorsed by, or acting for Congress, the SEC, the Office of Government Ethics, the White House, the Federal Register, or any other government or political entity. The records it shows are copies of what those bodies publish; each one links to its official source.',
       'Ripple is a reader. It does not hold funds, place trades, connect to a brokerage, or act on your behalf in any way. There is no account to create and nothing to buy.',
     ],
   },
@@ -81,7 +82,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
     id: 'third-party',
     title: '6. Third-party sources and services',
     body: [
-      'The app reads from the U.S. House Clerk disclosure system, the SEC EDGAR submissions and full-text APIs, the Federal Register API, and commercial market-data APIs. Their own terms, licences, and access policies govern their data and apply to you when you use it — including the SEC’s fair-access policy for automated EDGAR requests.',
+      'The app reads from the U.S. House Clerk disclosure system (disclosures-clerk.house.gov), the Office of Government Ethics (oge.gov), the SEC EDGAR submissions and full-text APIs (sec.gov), the Federal Register API (federalregister.gov), and commercial market-data APIs. Their own terms, licences, and access policies govern their data and apply to you when you use it — including the SEC’s fair-access policy for automated EDGAR requests.',
       'Those services can change, rate-limit, or withdraw access at any time, and the app depends on them. When one goes away, the part of the feed it fed goes with it.',
       'Company logos, party marks, and official portraits belong to their respective owners and appear solely to identify the subject of a filing. Their appearance implies no endorsement, affiliation, or sponsorship in either direction.',
     ],

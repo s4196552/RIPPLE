@@ -1,6 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import { compact, money, pct } from '@/lib/format';
 import { isAbort } from '@/lib/http';
 import {
@@ -88,7 +96,7 @@ export default function TickerScreen() {
   const [showAllCongress, setShowAllCongress] = useState(false);
   const [showAllInsider, setShowAllInsider] = useState(false);
 
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const sectionY = useRef<Record<'congress' | 'insider' | 'funds', number>>({ congress: 0, insider: 0, funds: 0 });
 
   useEffect(() => {

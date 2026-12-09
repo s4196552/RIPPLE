@@ -121,6 +121,7 @@ function Chrome() {
           <Stack.Screen name="subject/[source]/[handle]" options={{ title: '' }} />
           <Stack.Screen name="filing/[id]" options={{ title: '' }} />
           <Stack.Screen name="ticker/[symbol]" options={{ title: '' }} />
+          <Stack.Screen name="search" options={{ title: 'Search' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="terms" options={{ title: 'Terms of Service' }} />
           <Stack.Screen name="privacy" options={{ title: 'Privacy Policy' }} />

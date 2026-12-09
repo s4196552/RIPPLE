@@ -2,14 +2,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { rowDate, spokenDate } from '@/lib/filing';
 import { relativeTime, spokenTime } from '@/lib/time';
 import {
+  CLUSTER_DAYS,
+  clusterPeople,
   holdingSummary,
   qualityLabel,
   toFilingRows,
   toTradeRows,
-  topAssets,
+  topAssetsByClass,
+  tradeClusters,
   type AssetHolding,
+  type HoldingClass,
+  type TradeCluster,
   type TradeRow,
 } from '@/lib/trades';
 import { logoUrl } from '@/providers/logos';
@@ -18,6 +24,7 @@ import { useFeed, visibleSignals } from '@/store/feed';
 import { useWatchlist } from '@/store/watchlist';
 import { Avatar } from '@/ui/components/Avatar';
 import { EmptyState } from '@/ui/components/EmptyState';
+import { Segmented } from '@/ui/components/Segmented';
 import { makeStyles, useTheme } from '@/ui/ThemeProvider';
 import { font, radius, space, tapSlop, type } from '@/ui/theme';
 import { type Tone } from '@/ui/tone';
@@ -27,7 +34,9 @@ import { useTabBarSpace } from '@/ui/components/FloatingTabBar';
 import { useHideTabBarOnScroll } from '@/ui/tabBarVisibility';
 
 /**
- * Disclosed transactions as a table, plus what the watched group traded most.
+ * What the watched group traded most — stocks and crypto, on a switch — where
+ * several of them traded the same thing at once, and the disclosed
+ * transactions themselves.
  *
  * Reads the same store as the feed — no fetching of its own. Only signals that
  * carry a structured `trade` reach the table; an executive order has no trader,
@@ -57,7 +66,10 @@ export default function TradesScreen() {
   );
   const rows = useMemo(() => toTradeRows(visible), [visible]);
   const filings = useMemo(() => toFilingRows(visible), [visible]);
-  const holdings = useMemo(() => topAssets(rows), [rows]);
+  const holdings = useMemo(() => topAssetsByClass(rows), [rows]);
+  const clusters = useMemo(() => tradeClusters(rows), [rows]);
+  const [holdingTab, setHoldingTab] = useState<HoldingClass>('stocks');
+  const shownHoldings = holdings[holdingTab];
 
   const open = useCallback(async (url: string) => {
     await openLink(url);
@@ -93,8 +105,66 @@ export default function TradesScreen() {
     <ScrollView {...barScroll} style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: tabSpace }]}>
       {rows.length > 0 && (
         <>
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            Top holdings
+          </Text>
+          <Text style={styles.sectionNote}>
+            Ranked by how many different people disclosed trading them. Disclosed trades, not
+            current positions — an asset bought and later sold still appears.
+          </Text>
+
+          <View style={styles.switchRow}>
+            <Segmented
+              label="Holdings"
+              value={holdingTab}
+              onChange={setHoldingTab}
+              options={[
+                { value: 'stocks', label: `Stocks · ${holdings.stocks.length}`, spoken: `Stocks, ${holdings.stocks.length}` },
+                { value: 'crypto', label: `Crypto · ${holdings.crypto.length}`, spoken: `Crypto, ${holdings.crypto.length}` },
+              ]}
+              fill
+            />
+          </View>
+
+          {shownHoldings.length > 0 ? (
+            shownHoldings.map((holding, i) => (
+              <HoldingRow key={holding.ticker} holding={holding} rank={i + 1} onPress={openTicker} />
+            ))
+          ) : (
+            <Text style={styles.emptyNote}>
+              {holdingTab === 'crypto'
+                ? 'No one you follow has disclosed a crypto trade with a ticker yet. Coins and bitcoin or ether funds (IBIT, FBTC, ETHA…) show up here when they do.'
+                : 'No one you follow has disclosed a stock trade yet.'}
+            </Text>
+          )}
+
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            Clusters
+          </Text>
+          <Text style={styles.sectionNote}>
+            Two or more different people buying — or selling — the same asset within {CLUSTER_DAYS}{' '}
+            days. A count of who filed, not a forecast. Grants and vesting are left out.
+          </Text>
+
+          {clusters.length > 0 ? (
+            clusters.map((cluster) => (
+              <ClusterRow
+                key={`${cluster.ticker}-${cluster.side}`}
+                cluster={cluster}
+                onPress={openTicker}
+              />
+            ))
+          ) : (
+            <Text style={styles.emptyNote}>
+              No clusters among the people you follow: nobody's trades line up with anyone
+              else's within {CLUSTER_DAYS} days.
+            </Text>
+          )}
+
           {/* Not "Trades": the header already names the screen. */}
-          <Text style={styles.sectionTitle}>Latest disclosures</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            Latest disclosures
+          </Text>
           <Text style={styles.sectionNote}>Stocks &amp; crypto · {rows.length} disclosed</Text>
 
           {rows.map((row) => (
@@ -110,7 +180,9 @@ export default function TradesScreen() {
 
       {filings.length > 0 && (
         <>
-          <Text style={styles.sectionTitle}>Congress trade reports</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            Congress trade reports
+          </Text>
           <Text style={styles.sectionNote}>
             {filings.length} filed with the House Clerk with no stock trades to list here — bond
             and fund purchases, scanned paper forms, or reports filed since the data was last
@@ -123,20 +195,6 @@ export default function TradesScreen() {
         </>
       )}
 
-      {holdings.length > 0 && (
-        <>
-          <Text style={styles.sectionTitle}>Top holdings</Text>
-          <Text style={styles.sectionNote}>
-            Stocks &amp; crypto, ranked by how many different people disclosed trading them. These
-            are disclosed transactions, not current positions — an asset bought and later sold still
-            appears.
-          </Text>
-
-          {holdings.map((holding, i) => (
-            <HoldingRow key={holding.ticker} holding={holding} rank={i + 1} onPress={openTicker} />
-          ))}
-        </>
-      )}
     </ScrollView>
   );
 }
@@ -177,6 +235,11 @@ function TradeCard({
     onPressOut: () => setPressed(false),
   };
   const buy = trade.action === 'buy';
+  // The day of the trade, by name; a filing with none falls back to the day
+  // it was disclosed, and says so.
+  const traded = trade.tradedAt ?? null;
+  const dateLine = traded != null ? `Traded ${rowDate(traded)}` : `Filed ${rowDate(row.timestamp)}`;
+  const dateSpoken = traded != null ? `Traded ${spokenDate(traded)}` : `Filed ${spokenDate(row.timestamp)}`;
 
   // Direction of the return itself, which is not the same as `tone` above —
   // that one grades the timing of the decision, this one is just the number.
@@ -199,7 +262,7 @@ function TradeCard({
           `${trade.traderName}${trade.traderTitle ? `, ${trade.traderTitle}` : ''}. ` +
           `${trade.discretionary ? (buy ? 'Bought' : 'Sold') : trade.kindLabel} ` +
           `${trade.assetName || row.ticker}, ${row.assetType}. ` +
-          `${trade.amountLabel ?? 'Amount undisclosed'}. ${relativeTime(row.timestamp)} ago. ` +
+          `${trade.amountLabel ?? 'Amount undisclosed'}. ${dateSpoken}. ` +
           `Return ${row.changePct === null ? 'unavailable' : returnValue}. ` +
           `${
             row.quality
@@ -254,7 +317,7 @@ function TradeCard({
               <Text style={styles.assetType}> · {row.assetType}</Text>
             </Text>
             <Text style={styles.assetMeta} numberOfLines={1}>
-              {trade.amountLabel ?? 'Amount undisclosed'} · {relativeTime(row.timestamp)}
+              {trade.amountLabel ?? 'Amount undisclosed'} · {dateLine}
             </Text>
           </View>
         </Pressable>
@@ -365,6 +428,65 @@ function HoldingRow({
         <Text style={styles.holdingTradersLabel}>
           {holding.traders === 1 ? 'person' : 'people'}
         </Text>
+      </View>
+
+      <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
+    </Pressable>
+  );
+}
+
+/**
+ * Several people on the same side of the same asset, close together.
+ *
+ * Buy/sell is a tag, as on the trade cards; the count on the right is people,
+ * the same unit as the holdings list, so the two read alike.
+ */
+function ClusterRow({
+  cluster,
+  onPress,
+}: {
+  cluster: TradeCluster;
+  onPress: (symbol: string) => void;
+}) {
+  const c = useTheme();
+  const styles = useStyles();
+  const buy = cluster.side === 'buy';
+  const days = Math.max(0, Math.round((cluster.end - cluster.start) / 86_400_000));
+  const within = days === 0 ? 'Same day' : `Within ${days} ${days === 1 ? 'day' : 'days'}`;
+  const people = cluster.traders.length;
+
+  return (
+    <Pressable
+      onPress={() => onPress(cluster.ticker)}
+      style={({ pressed }) => [styles.holding, pressed && styles.tradePressed]}
+      accessibilityRole="button"
+      accessibilityLabel={
+        `${cluster.ticker}, ${cluster.assetType}. ${people} people ${buy ? 'bought' : 'sold'}: ` +
+        `${clusterPeople(cluster.traders)}. ${within.toLowerCase()}, latest ${spokenTime(cluster.end)}.`
+      }
+      accessibilityHint="Opens the ticker page"
+    >
+      <Avatar uri={logoUrl(cluster.ticker)} name={cluster.ticker} size={30} square logo />
+
+      <View style={styles.holdingBlock}>
+        <View style={styles.clusterHead}>
+          <Text style={styles.holdingTicker} numberOfLines={1}>
+            {cluster.ticker}
+            <Text style={styles.assetType}> · {cluster.assetType}</Text>
+          </Text>
+          <TonePill tone={buy ? 'up' : 'down'} label={buy ? 'Buy' : 'Sell'} variant="tag" />
+        </View>
+        <Text style={styles.holdingMeta} numberOfLines={1}>
+          {clusterPeople(cluster.traders)}
+        </Text>
+        <Text style={styles.holdingMeta} numberOfLines={1}>
+          {within} · latest {relativeTime(cluster.end)}
+        </Text>
+      </View>
+
+      <View style={styles.holdingCount}>
+        <Text style={styles.holdingTraders}>{people}</Text>
+        <Text style={styles.holdingTradersLabel}>people</Text>
       </View>
 
       <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
@@ -498,6 +620,27 @@ const useStyles = makeStyles((c) => ({
     ...type.caption,
     fontSize: 10,
     color: c.textMuted,
+  },
+  switchRow: {
+    paddingHorizontal: space.lg,
+    paddingBottom: space.md,
+  },
+  emptyNote: {
+    ...type.caption,
+    color: c.textMuted,
+    marginHorizontal: space.lg,
+    marginBottom: space.sm,
+    padding: space.md,
+    lineHeight: 17,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    borderStyle: 'dashed',
+  },
+  clusterHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
   },
   holding: {
     flexDirection: 'row',

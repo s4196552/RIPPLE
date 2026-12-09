@@ -99,3 +99,49 @@ export function padCik(cik: number | string): string {
   return String(cik).padStart(10, '0');
 }
 
+// ───────────────────────────────────────────────────────────────────────────
+// Company industry
+// ───────────────────────────────────────────────────────────────────────────
+
+export interface CompanyIndustry {
+  /** SEC's name for the registrant, e.g. `NVIDIA CORP`. */
+  name: string;
+  /** Standard Industrial Classification code, e.g. `3674`. */
+  sic: number;
+  /** SEC's label for it, e.g. `Semiconductors & Related Devices`. */
+  sicDescription: string;
+}
+
+const industryCache = new Map<string, CompanyIndustry | null>();
+
+/**
+ * The industry SEC files a listed company under, by ticker.
+ *
+ * One submissions request per company, through the shared queue, kept for
+ * the session. Null when the ticker is not an SEC registrant (an ETF, a
+ * foreign listing, a typo) or carries no SIC code.
+ */
+export async function loadCompanyIndustry(ticker: string, signal?: AbortSignal): Promise<CompanyIndustry | null> {
+  const symbol = ticker.trim().toUpperCase().replace(/^\$/, '');
+  if (!symbol) return null;
+  if (industryCache.has(symbol)) return industryCache.get(symbol) ?? null;
+
+  const entry = (await loadTickerMap(signal)).find((t) => t.ticker.toUpperCase() === symbol);
+  if (!entry) {
+    industryCache.set(symbol, null);
+    return null;
+  }
+
+  const raw = await enqueue(() =>
+    getJson<{ name?: string; sic?: string; sicDescription?: string }>(
+      `${SUBMISSIONS_BASE}/CIK${padCik(entry.cik_str)}.json`,
+      { headers: SEC_HEADERS, signal, timeoutMs: 25_000 },
+    ),
+  );
+  const sic = Number.parseInt(raw.sic ?? '', 10);
+  const industry = Number.isFinite(sic)
+    ? { name: raw.name ?? entry.title, sic, sicDescription: raw.sicDescription ?? '' }
+    : null;
+  industryCache.set(symbol, industry);
+  return industry;
+}

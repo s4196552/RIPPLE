@@ -5,9 +5,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   DISCLOSURE_LIMIT_DAYS,
   assetName,
+  dayDate,
   disclosureLag,
   isLate,
-  isoDate,
   partyTag,
   withoutParty,
 } from '@/lib/filing';
@@ -16,6 +16,7 @@ import { logoUrl } from '@/providers/logos';
 import { describe } from '@/providers/registry';
 import { findSignal } from '@/store/signalCache';
 import { Avatar } from '@/ui/components/Avatar';
+import { CommitteeContext } from '@/ui/components/CommitteeContext';
 import { Glyph } from '@/ui/components/Glyph';
 import { TonePill } from '@/ui/components/TonePill';
 import { glyph } from '@/ui/icons';
@@ -92,8 +93,8 @@ export default function FilingScreen() {
     ...(trade?.amountLabel ? [{ label: 'Amount, as filed', value: trade.amountLabel, mono: true }] : []),
     ...(trade?.kindLabel ? [{ label: 'Transaction', value: sentenceCase(trade.kindLabel) }] : []),
     ...(trade?.traderTitle && signal.source === 'insider' ? [{ label: 'Role', value: trade.traderTitle }] : []),
-    ...(trade?.tradedAt != null ? [{ label: 'Traded', value: isoDate(trade.tradedAt), mono: true }] : []),
-    { label: trade ? 'Disclosed' : 'Filed', value: isoDate(signal.timestamp), mono: true },
+    ...(trade?.tradedAt != null ? [{ label: 'Traded', value: dayDate(trade.tradedAt) }] : []),
+    { label: trade ? 'Disclosed' : 'Filed', value: dayDate(signal.timestamp) },
   ];
 
   const measures = r
@@ -244,6 +245,8 @@ export default function FilingScreen() {
             </View>
           </View>
         )}
+
+        {signal.source === 'congress' && trade ? <CommitteeContext signal={signal} /> : null}
       </ScrollView>
 
       <View style={styles.footer}>

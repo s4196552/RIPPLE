@@ -30,7 +30,7 @@ import { TradeCard } from '@/ui/components/TradeCard';
 import { subjectAvatar } from '@/ui/subjectAvatar';
 import { makeStyles, useTheme } from '@/ui/ThemeProvider';
 import { font, radius, space, tint, type } from '@/ui/theme';
-import { openLink } from '@/lib/feedback';
+import { openExternal, openLink } from '@/lib/feedback';
 
 type Tab = 'trades' | 'filings' | 'about';
 
@@ -142,10 +142,9 @@ export default function SubjectDetailScreen() {
     return () => controller.abort();
   }, [provider, handle]);
 
-  const openProfileLink = useCallback(
-    (link: SocialLink) => void openLink(link.url, `${displayName} · ${link.handle}`),
-    [displayName],
-  );
+  // Social profiles and websites leave the app: the in-app browser is kept
+  // for source documents (see openExternal).
+  const openProfileLink = useCallback((link: SocialLink) => void openExternal(link.url), []);
 
   const confirmUnfollow = useCallback(() => {
     Alert.alert(

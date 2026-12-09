@@ -10,12 +10,21 @@ import {
   Text,
   View,
 } from 'react-native';
-import { WebView, type WebViewNavigation } from 'react-native-webview';
+import { WebView as RawWebView, type WebViewNavigation } from 'react-native-webview';
 import { hostLabel } from '@/lib/format';
 import { PDFJS_BASE, bytesToBase64, isPdfUrl, pdfViewerHtml } from '@/lib/pdfViewer';
 import { useBrowser } from '@/store/browser';
 import { makeStyles, useTheme } from '../ThemeProvider';
 import { radius, space, tapSlop, type } from '../theme';
+
+/**
+ * WebView 14 declares its class as `WebView<P = undefined>` with props
+ * `WebViewProps & P`, and `WebViewProps & undefined` is `never`, so the
+ * default instantiation accepts no props at all. Instantiating it with
+ * `object` restores them. Remove once the library's types are fixed.
+ */
+const WebView = RawWebView<object>;
+type WebView = RawWebView<object>;
 
 /**
  * The in-app browser window.

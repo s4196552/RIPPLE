@@ -118,29 +118,35 @@ export function groupMatches(group: CuratedGroup, term: string): boolean {
  * The President and the Senate-confirmed heads of the departments and
  * cabinet-level offices he appointed. Checked against OGE's own records in
  * October 2026: every name here has filings on file.
+ *
+ * `portrait` is the official's government portrait on Wikimedia Commons, as
+ * the `a/ab/File_name.jpg` path Commons stores it under (the two folders are
+ * from the MD5 of the file name). Every one is a U.S. government work and
+ * marked public domain on Commons, checked December 2026. The provider turns
+ * it into an image address (`portraitUrl` in `@/providers/officials/oge`).
  */
-export const TRUMP_OFFICIALS: readonly { name: string; role: string }[] = [
-  { name: 'Trump, Donald J', role: 'President' },
-  { name: 'Vance, JD', role: 'Vice President' },
-  { name: 'Bessent, Scott', role: 'Treasury Secretary' },
-  { name: 'Lutnick, Howard', role: 'Commerce Secretary' },
-  { name: 'Rubio, Marco', role: 'Secretary of State' },
-  { name: 'Hegseth, Pete', role: 'Defense Secretary' },
-  { name: 'Bondi, Pam', role: 'Attorney General' },
-  { name: 'Burgum, Douglas J', role: 'Interior Secretary' },
-  { name: 'Wright, Christopher A', role: 'Energy Secretary' },
-  { name: 'Kennedy, Robert F', role: 'Health and Human Services Secretary' },
-  { name: 'McMahon, Linda E', role: 'Education Secretary' },
-  { name: 'Duffy, Sean', role: 'Transportation Secretary' },
-  { name: 'Noem, Kristi', role: 'Homeland Security Secretary' },
-  { name: 'Rollins, Brooke L', role: 'Agriculture Secretary' },
-  { name: 'Zeldin, Lee', role: 'EPA Administrator' },
-  { name: 'Loeffler, Kelly', role: 'SBA Administrator' },
-  { name: 'Vought, Russell', role: 'OMB Director' },
-  { name: 'Greer, Jamieson', role: 'Trade Representative' },
-  { name: 'Gabbard, Tulsi', role: 'Director of National Intelligence' },
-  { name: 'Ratcliffe, John L', role: 'CIA Director' },
-  { name: 'Patel, Kashyap', role: 'FBI Director' },
+export const TRUMP_OFFICIALS: readonly { name: string; role: string; portrait: string }[] = [
+  { name: 'Trump, Donald J', role: 'President', portrait: '1/16/Official_Presidential_Portrait_of_President_Donald_J._Trump_(2025).jpg' },
+  { name: 'Vance, JD', role: 'Vice President', portrait: '4/46/March_2026_Official_Vice_Presidential_Portrait_of_JD_Vance_(medium_crop)_(2).jpg' },
+  { name: 'Bessent, Scott', role: 'Treasury Secretary', portrait: 'd/d6/Official_portrait_of_Treasury_Secretary_Scott_Bessent_(borderless)_(cropped).jpg' },
+  { name: 'Lutnick, Howard', role: 'Commerce Secretary', portrait: '2/29/Howard_Lutnick_2025_(cropped1).jpg' },
+  { name: 'Rubio, Marco', role: 'Secretary of State', portrait: 'f/f7/Official_portrait_of_Secretary_Marco_Rubio_(cropped)(2).jpg' },
+  { name: 'Hegseth, Pete', role: 'Defense Secretary', portrait: '2/2f/Pete_Hegseth_Official_Portrait.jpg' },
+  { name: 'Bondi, Pam', role: 'Attorney General', portrait: 'e/e0/Pam_Bondi_official_portrait_(cropped)(2).jpg' },
+  { name: 'Burgum, Douglas J', role: 'Interior Secretary', portrait: '4/4b/Doug_Burgum_2025_DOI_portrait_(cropped)(b).jpg' },
+  { name: 'Wright, Christopher A', role: 'Energy Secretary', portrait: 'd/da/Secretary_Chris_Wright_Official_Portrait_(cropped).jpg' },
+  { name: 'Kennedy, Robert F', role: 'Health and Human Services Secretary', portrait: 'd/d8/Robert_F._Kennedy_Jr.,_official_portrait_(2025)_(cropped_3-4)_(b).jpg' },
+  { name: 'McMahon, Linda E', role: 'Education Secretary', portrait: 'b/b9/ED_Sec_Linda_McMahon_(cropped).jpg' },
+  { name: 'Duffy, Sean', role: 'Transportation Secretary', portrait: '6/60/Secretary_of_Transportation_Sean_Duffy_Official_Portrait.jpg' },
+  { name: 'Noem, Kristi', role: 'Homeland Security Secretary', portrait: '2/2a/Official_Portrait_of_Secretary_Kristi_Noem.jpg' },
+  { name: 'Rollins, Brooke L', role: 'Agriculture Secretary', portrait: 'a/a1/Second_Portrait_of_Secretary_Rollins.jpg' },
+  { name: 'Zeldin, Lee', role: 'EPA Administrator', portrait: 'd/da/Lee-Zeldin-EPA-Official-Portrait.jpg' },
+  { name: 'Loeffler, Kelly', role: 'SBA Administrator', portrait: 'b/bf/Kelly_Loeffler,_official_portrait_(2025).jpg' },
+  { name: 'Vought, Russell', role: 'OMB Director', portrait: '0/06/Russell_Vought,_official_portrait_(2025)_(cropped1).jpg' },
+  { name: 'Greer, Jamieson', role: 'Trade Representative', portrait: 'b/bb/Official_portrait_of_U.S._Trade_Representative_Jamieson_Greer_(cropped_2).jpg' },
+  { name: 'Gabbard, Tulsi', role: 'Director of National Intelligence', portrait: '7/7a/Director_Tulsi_Gabbard_Official_Portrait.jpg' },
+  { name: 'Ratcliffe, John L', role: 'CIA Director', portrait: 'c/c0/John_Ratcliffe_official_photo.jpg' },
+  { name: 'Patel, Kashyap', role: 'FBI Director', portrait: '9/9f/Official_Portrait_of_FBI_Director_Kash_Patel_(cropped).jpg' },
 ];
 
 /**

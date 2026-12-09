@@ -23,11 +23,35 @@ const KNOWN_ETFS = new Set([
   'GLD', 'SLV', 'XLF', 'XLE', 'XLK', 'XLV', 'ARKK', 'TLT', 'HYG', 'EEM',
 ]);
 
+/**
+ * Exchange-traded funds that hold crypto: the spot bitcoin and ether funds,
+ * and the futures ones before them.
+ *
+ * Coins themselves almost never reach a disclosure with a ticker — a House
+ * report lists them by name, with no symbol to price — so for the people this
+ * app follows, crypto exposure mostly arrives as one of these. They are still
+ * ETFs (the type says so), but they belong with crypto when holdings are split.
+ */
+const CRYPTO_FUNDS = new Set([
+  'IBIT', 'FBTC', 'GBTC', 'BTC', 'BITB', 'ARKB', 'HODL', 'BTCO', 'BRRR', 'EZBC', 'BTCW',
+  'ETHA', 'ETHE', 'ETH', 'FETH', 'ETHW', 'CETH', 'EZET', 'QETH', 'ETHV',
+  'BITO', 'BTF', 'XBTF', 'BITX', 'EETH',
+]);
+
 export function assetType(ticker: string): AssetType {
   const symbol = ticker.trim().toUpperCase();
   if (CRYPTO_SUFFIX.test(symbol)) return 'Crypto';
-  if (KNOWN_ETFS.has(symbol)) return 'ETF';
+  if (KNOWN_ETFS.has(symbol) || CRYPTO_FUNDS.has(symbol)) return 'ETF';
   return 'Stock';
+}
+
+/** Which of the two holdings lists an asset belongs on. */
+export type HoldingClass = 'stocks' | 'crypto';
+
+/** Coins and crypto funds are crypto; stocks and every other ETF are stocks. */
+export function holdingClass(ticker: string): HoldingClass {
+  const symbol = ticker.trim().toUpperCase();
+  return CRYPTO_SUFFIX.test(symbol) || CRYPTO_FUNDS.has(symbol) ? 'crypto' : 'stocks';
 }
 
 /**
@@ -228,6 +252,145 @@ export function topAssets(rows: readonly TradeRow[], limit = 10): AssetHolding[]
         a.ticker.localeCompare(b.ticker),
     )
     .slice(0, limit);
+}
+
+/**
+ * `topAssets`, split into stocks and crypto, each ranked on its own.
+ *
+ * Ranked together, crypto would rarely make a top ten: far fewer people
+ * disclose it. Apart, each list answers its own question.
+ */
+export function topAssetsByClass(
+  rows: readonly TradeRow[],
+  limit = 10,
+): Record<HoldingClass, AssetHolding[]> {
+  return {
+    stocks: topAssets(rows.filter((r) => holdingClass(r.ticker) === 'stocks'), limit),
+    crypto: topAssets(rows.filter((r) => holdingClass(r.ticker) === 'crypto'), limit),
+  };
+}
+
+/** Window inside which trades of the same asset count as one cluster. */
+export const CLUSTER_DAYS = 30;
+
+export interface TradeCluster {
+  ticker: string;
+  assetName: string;
+  assetType: AssetType;
+  side: 'buy' | 'sell';
+  /** Display names of the distinct people in the cluster, latest first. */
+  traders: string[];
+  /** Deliberate trades inside the window, which can exceed `traders.length`. */
+  trades: number;
+  /** First and last disclosure inside the window. */
+  start: number;
+  end: number;
+}
+
+/**
+ * Assets that several different people bought — or sold — within
+ * `windowDays` of each other.
+ *
+ * ── What this is, and is not ────────────────────────────────────────────────
+ * The same descriptive count as `clusterBuyers`, widened to every source the
+ * Trades tab shows and to sales: a fact about disclosure activity, nothing
+ * about what the price does next. Counts people, not filings, so one busy
+ * filer is never a crowd. Grants, exercises and withholding are left out —
+ * seven insiders vesting on the same schedule is a calendar, not a cluster.
+ *
+ * Each asset and side gets its single largest window (latest on a tie), so a
+ * name bought steadily all year shows once rather than once a month.
+ * ────────────────────────────────────────────────────────────────────────────
+ */
+export function tradeClusters(
+  rows: readonly TradeRow[],
+  windowDays: number = CLUSTER_DAYS,
+  limit = 10,
+): TradeCluster[] {
+  const span = windowDays * 86_400_000;
+  const groups = new Map<string, TradeRow[]>();
+
+  for (const row of rows) {
+    if (!row.trade.discretionary) continue;
+    const key = `${row.ticker}|${row.trade.action}`;
+    const list = groups.get(key);
+    if (list) list.push(row);
+    else groups.set(key, [row]);
+  }
+
+  const clusters: TradeCluster[] = [];
+
+  for (const group of groups.values()) {
+    const sorted = [...group].sort((a, b) => a.timestamp - b.timestamp);
+    let best: { from: number; to: number; people: number } | null = null;
+
+    // Two pointers: `to` is the window's newest trade, `from` its oldest.
+    let from = 0;
+    const counts = new Map<string, number>();
+    for (let to = 0; to < sorted.length; to++) {
+      const id = personKey(sorted[to]!);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+      while (sorted[to]!.timestamp - sorted[from]!.timestamp > span) {
+        const old = personKey(sorted[from]!);
+        const n = (counts.get(old) ?? 1) - 1;
+        if (n === 0) counts.delete(old);
+        else counts.set(old, n);
+        from++;
+      }
+      // `>=` so a tie goes to the later window, which is the newer news.
+      if (!best || counts.size >= best.people) best = { from, to, people: counts.size };
+    }
+
+    if (!best || best.people < 2) continue;
+
+    const window = sorted.slice(best.from, best.to + 1);
+    const traders: string[] = [];
+    const seen = new Set<string>();
+    for (const row of [...window].reverse()) {
+      const id = personKey(row);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      traders.push(row.trade.traderName.trim());
+    }
+
+    const first = window[0]!;
+    const last = window[window.length - 1]!;
+    clusters.push({
+      ticker: first.ticker,
+      assetName: last.trade.assetName || first.ticker,
+      assetType: first.assetType,
+      side: first.trade.action,
+      traders,
+      trades: window.length,
+      start: first.timestamp,
+      end: last.timestamp,
+    });
+  }
+
+  return clusters
+    .sort(
+      (a, b) =>
+        b.traders.length - a.traders.length ||
+        b.end - a.end ||
+        a.ticker.localeCompare(b.ticker) ||
+        a.side.localeCompare(b.side),
+    )
+    .slice(0, limit);
+}
+
+function personKey(row: TradeRow): string {
+  return row.trade.traderName.trim().toLowerCase();
+}
+
+/** `Nancy Pelosi, Ro Khanna and 2 others` — names stay short on a 375px card. */
+export function clusterPeople(traders: readonly string[], shown = 2): string {
+  if (traders.length <= shown + 1) {
+    return traders.length <= 1
+      ? (traders[0] ?? '')
+      : `${traders.slice(0, -1).join(', ')} and ${traders[traders.length - 1]}`;
+  }
+  const rest = traders.length - shown;
+  return `${traders.slice(0, shown).join(', ')} and ${rest} others`;
 }
 
 /**

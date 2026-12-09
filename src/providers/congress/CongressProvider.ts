@@ -30,6 +30,7 @@ const BENCHMARK_SYMBOL = 'SPY';
 const MAX_PRICED_TICKERS = 12;
 import type {
   Actor,
+  CommitteeSeat,
   GetSignalsOptions,
   Provider,
   ProviderMode,
@@ -71,6 +72,7 @@ import {
   type RawSocialEntry,
   type Roster,
 } from './roster';
+import { buildCommitteeIndex, type RawCommittee, type RawMembership } from './committees';
 import bundledTrades from './data/house-trades.json';
 import { allScrapedTrades, scrapedTrades } from './scraped';
 import { SCRAPED_FORMAT_VERSION, type ScrapedFile } from './scraped-format';
@@ -329,6 +331,51 @@ async function loadSocial(signal?: AbortSignal): Promise<Map<string, SocialLink[
     console.warn('[congress] social accounts unavailable — profile shows no links:', err);
     return new Map();
   }
+}
+
+/**
+ * Committee seats, from two more files of the same roster project.
+ *
+ * ~550KB together, fetched only when a member's page or one of their trades
+ * is opened, and kept for a day like the roster. A failure costs the
+ * committee lines, nothing more.
+ */
+let committeeCache: { index: Map<string, CommitteeSeat[]>; fetchedAt: number } | null = null;
+const COMMITTEES_URL = 'https://unitedstates.github.io/congress-legislators/committees-current.json';
+const MEMBERSHIP_URL = 'https://unitedstates.github.io/congress-legislators/committee-membership-current.json';
+
+async function loadCommittees(signal?: AbortSignal): Promise<Map<string, CommitteeSeat[]>> {
+  const cached = committeeCache;
+  if (cached && Date.now() - cached.fetchedAt < ROSTER_TTL_MS) return cached.index;
+
+  try {
+    const [committees, membership] = await Promise.all([
+      getJson<RawCommittee[]>(COMMITTEES_URL, { headers: AGENT, signal, timeoutMs: 20_000 }),
+      getJson<RawMembership>(MEMBERSHIP_URL, { headers: AGENT, signal, timeoutMs: 20_000 }),
+    ]);
+    const index = buildCommitteeIndex(committees, membership);
+    committeeCache = { index, fetchedAt: Date.now() };
+    return index;
+  } catch (err) {
+    if (isAbort(err)) throw err;
+    console.warn('[congress] committees unavailable — no committee lines this session:', err);
+    return new Map();
+  }
+}
+
+/**
+ * The committee seats of the member who filed a trade, found by the name on
+ * the filing. Null when the roster cannot place the name, so the screen shows
+ * nothing rather than a guess.
+ */
+export async function committeeSeatsFor(
+  traderName: string,
+  signal?: AbortSignal,
+): Promise<{ name: string; seats: CommitteeSeat[] } | null> {
+  const [roster, committees] = await Promise.all([loadRoster(signal), loadCommittees(signal)]);
+  const legislator = findByName(roster, traderName);
+  if (!legislator) return null;
+  return { name: legislator.name, seats: committees.get(legislator.bioguide) ?? [] };
 }
 
 /**
@@ -613,17 +660,27 @@ export const CongressProvider: Provider<FilingRow> = {
     // A party or a chamber is many people, with no one set of accounts.
     if (parseScope(handle).kind !== 'member') return null;
 
-    const [rows, roster, social] = await Promise.all([
+    const [rows, roster, social, committees] = await Promise.all([
       loadAllRows(signal),
       loadRoster(signal),
       loadSocial(signal),
+      loadCommittees(signal),
     ]);
     const row = rows.find((r) => memberHandle(r) === handle);
     const legislator = row ? findLegislator(roster, row) : null;
     // A filer the roster cannot place is no longer serving, or is matched too
     // loosely to trust — and a wrong member's accounts are worse than none.
     if (!legislator) return null;
-    return legislatorProfile(legislator, social.get(legislator.bioguide) ?? []);
+    const seats = committees.get(legislator.bioguide) ?? [];
+    const base = legislatorProfile(legislator, social.get(legislator.bioguide) ?? []);
+    return {
+      ...base,
+      committees: seats,
+      provenance:
+        seats.length > 0
+          ? 'Committee seats and official accounts from the @unitedstates congress-legislators project'
+          : base.provenance,
+    };
   },
 
   async getSignals(handle: string, options: GetSignalsOptions = {}): Promise<Signal[]> {

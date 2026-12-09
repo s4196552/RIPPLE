@@ -6,6 +6,7 @@ import {
   AccessibilityInfo,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
@@ -49,7 +50,7 @@ export default function Onboarding() {
   // welcome page's button sat mid-screen over an empty bottom third.
   const [pageHeight, setPageHeight] = useState(windowHeight);
   const setPreference = usePreferences((s) => s.set);
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
   const [page, setPage] = useState(0);
 
   const goTo = (next: number) => {

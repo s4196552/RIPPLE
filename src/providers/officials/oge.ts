@@ -19,6 +19,17 @@ import type { Actor, Signal } from '../types.ts';
 
 export const OGE_API = 'https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v3/rest';
 
+/**
+ * A 250px-wide thumbnail of an official's portrait on Wikimedia Commons, from
+ * its `a/ab/File_name.jpg` path (see `TRUMP_OFFICIALS`). 250 is one of the
+ * widths Commons keeps ready, so the image comes from its cache rather than
+ * being drawn on request.
+ */
+export function portraitUrl(path: string): string {
+  const file = path.slice(path.lastIndexOf('/') + 1);
+  return encodeURI(`https://upload.wikimedia.org/wikipedia/commons/thumb/${path}/250px-${file}`);
+}
+
 /** One row as the endpoint returns it. `type` is HTML: a label and, usually, a link. */
 export interface OgeRawRow {
   type?: string;
